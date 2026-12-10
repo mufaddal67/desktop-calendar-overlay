@@ -19,13 +19,24 @@ pip install -r requirements.txt
 python src/main.py
 ```
 
+## Layouts
+
+Switch via tray menu:
+- `corner`: compact widget in the top-right, draggable.
+- `fullwall`: calendar covers the whole wallpaper, transparent.
+- `tray`: hidden until you click the tray icon, then opens enlarged.
+
+## Fonts
+
+Switch via tray menu. Scale in `~/.desktop_calendar.json` (`font_scale`).
+
 ## Controls
 
-Use the system tray icon (bottom-right) to toggle edit mode, sync, hide/show, or quit.
-
-- In edit mode: click a day to add/remove tasks.
-- `Left` / `Right` arrows change month (when window is focused).
-- `Esc` close the app.
+- Drag the clock to move it (when `clock_draggable` is true).
+- Drag the window background in corner layout to move it.
+- Click a day for a wide detail view of that day's tasks with times.
+- `Left` / `Right` arrows change month (when focused).
+- `Esc` exits edit mode / hides (tray layout) / closes.
 
 ## Google Calendar setup
 
