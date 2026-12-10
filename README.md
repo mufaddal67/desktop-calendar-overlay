@@ -21,9 +21,23 @@ python src/main.py
 
 ## Controls
 
-- `Ctrl+Shift+E` toggle edit mode
-- `Ctrl+Shift+H` hide/show overlay
-- `Esc` cancel edit
+Use the system tray icon (bottom-right) to toggle edit mode, sync, hide/show, or quit.
+
+- In edit mode: click a day to add/remove tasks.
+- `Left` / `Right` arrows change month (when window is focused).
+- `Esc` close the app.
+
+## Google Calendar setup
+
+1. Create a project in Google Cloud Console.
+2. Enable the Google Calendar API.
+3. Create OAuth 2.0 Desktop credentials and download as `credentials.json`.
+4. Put `credentials.json` in the folder you run the app from.
+5. On first sync a browser window opens for login; token is saved to `~/.desktop_calendar_token.json`.
+
+## iCal
+
+Set `"ics_path"` in `~/.desktop_calendar.json` to a local `.ics` file to import it.
 
 ## Project layout
 
