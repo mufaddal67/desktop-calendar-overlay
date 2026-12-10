@@ -127,19 +127,28 @@ class Overlay(QWidget):
 
     def _tick(self):
         self.now = datetime.datetime.now()
-        self.update()
+        # only repaint the clock region to save CPU
+        self.update(30, 30, 340, 110)
 
-    def _sync_google(self):
-        if not is_available():
-            return
+    def _sync_all(self):
         def worker():
             try:
-                evs = fetch_events()
-                if evs:
-                    merge_external(evs)
+                from integrations.google_calendar import is_available as g_ok, fetch_events as g_fetch
+                if g_ok():
+                    evs = g_fetch()
+                    if evs:
+                        merge_external(evs)
+                from integrations.ical import parse_ics
+                import os
+                ics = self.cfg.get("ics_path")
+                if ics and os.path.exists(ics):
+                    merge_external(parse_ics(ics))
             except Exception as e:
                 print("sync error:", e)
         threading.Thread(target=worker, daemon=True).start()
+
+    def _sync_google(self):
+        self._sync_all()
 
     def paintEvent(self, event):
         p = QPainter(self)
