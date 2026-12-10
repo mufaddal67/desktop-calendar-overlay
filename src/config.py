@@ -11,10 +11,17 @@ DEFAULTS = {
     "clock_draggable": True,
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout
-    "opacity": 0.85,
+    "opacity": 0.72,             # background transparency (0..1)
     "show_clock": True,
+    "clock_24h": True,           # False -> 12-hour clock
     "show_on_desktop_only": True,
     "accent": "#7aa2f7",
+    "gradient_enabled": True,
+    "gradient_start": "#232844",
+    "gradient_end": "#10121c",
+    "edge_snap": True,
+    "screen_index": 0,
+    "fade_in": True,
     "google_calendar_id": "primary",
     "sync_interval_minutes": 15,
     "task_colors": ["#7aa2f7", "#9ece6a", "#e0af68", "#f7768e", "#bb9af7", "#7dcfff"],

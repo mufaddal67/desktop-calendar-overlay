@@ -1,17 +1,17 @@
 """Desktop calendar overlay window with multiple layouts."""
-import datetime, os
+import datetime, os, sys
 
-from PyQt6.QtCore import Qt, QTimer, QRect, QPoint
-from PyQt6.QtGui import (QPainter, QColor, QFont, QPen, QBrush)
+from PyQt6.QtCore import Qt, QTimer, QRect, QPoint, QPropertyAnimation, QEasingCurve
+from PyQt6.QtGui import (QPainter, QColor, QFont, QPen, QLinearGradient, QPixmap)
 from PyQt6.QtWidgets import (QWidget, QApplication, QDialog, QVBoxLayout,
-                             QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                             QHBoxLayout, QLineEdit, QPushButton,
                              QComboBox, QListWidget, QListWidgetItem,
-                             QScrollArea, QFrame, QSizePolicy)
+                             QColorDialog)
 
-import sys, threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config
-from storage import merge_external, tasks_for, set_tasks, add_task, delete_task
+from storage import (merge_external, tasks_for, add_task, delete_task,
+                     update_task)
 from calendar_model import month_grid, MONTHS, DAYS, today
 from integrations.google_calendar import is_available as g_ok, fetch_events as g_fetch
 from integrations.ical import parse_ics
@@ -22,20 +22,95 @@ def _font(cfg, size, weight=QFont.Weight.Normal):
     return f
 
 
+def _parent_fullwall(widget):
+    """Place the widget on the desktop wallpaper for the current OS."""
+    if sys.platform == "darwin":
+        try:
+            from desktop_parent import set_desktop_level
+            set_desktop_level(widget)
+        except Exception:
+            try:
+                from mac.desktop_parent import set_desktop_level
+                set_desktop_level(widget)
+            except Exception:
+                pass
+    else:
+        try:
+            from win.desktop_parent import parent_to_desktop
+            parent_to_desktop(int(widget.winId()))
+        except Exception:
+            pass
+
+
+class ScreenEyedropper(QDialog):
+    """Full-screen frozen screenshot; click a pixel to pick its colour."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.color = None
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint |
+            Qt.WindowType.WindowStaysOnTopHint |
+            Qt.WindowType.Tool)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        geo = self._virtual_geometry()
+        self._pixmap = self._grab_all(geo)
+        self.setGeometry(geo)
+
+    def _virtual_geometry(self):
+        rects = [s.geometry() for s in QApplication.screens()]
+        left = min(r.left() for r in rects)
+        top = min(r.top() for r in rects)
+        right = max(r.right() for r in rects)
+        bottom = max(r.bottom() for r in rects)
+        return QRect(left, top, right - left + 1, bottom - top + 1)
+
+    def _grab_all(self, geo):
+        pm = QPixmap(geo.size())
+        pm.fill(Qt.GlobalColor.black)
+        painter = QPainter(pm)
+        for s in QApplication.screens():
+            g = s.geometry()
+            shot = s.grabWindow(0)
+            painter.drawPixmap(g.left() - geo.left(), g.top() - geo.top(), shot)
+        painter.end()
+        return pm
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.drawPixmap(0, 0, self._pixmap)
+
+    def mousePressEvent(self, event):
+        pos = event.position().toPoint()
+        img = self._pixmap.toImage()
+        if 0 <= pos.x() < img.width() and 0 <= pos.y() < img.height():
+            self.color = img.pixelColor(pos.x(), pos.y())
+        self.accept()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.reject()
+        else:
+            super().keyPressEvent(event)
+
+
 class DayDetailDialog(QDialog):
     def __init__(self, parent, date_str, cfg):
         super().__init__(parent)
         self.date_str = date_str
         self.cfg = cfg
+        self._loading = False
         self.setWindowTitle("Tasks - " + date_str)
-        self.setMinimumSize(460, 400)
+        self.setMinimumSize(480, 420)
         v = QVBoxLayout(self)
         self.listw = QListWidget()
+        self.listw.itemChanged.connect(self._item_changed)
+        self.listw.itemSelectionChanged.connect(self._load_selected)
         v.addWidget(self.listw)
-        # add row
+        # add / edit row
         row = QHBoxLayout()
         self.title = QLineEdit()
-        self.title.setPlaceholderText("New task title")
+        self.title.setPlaceholderText("Task title")
         row.addWidget(self.title)
         self.time = QLineEdit()
         self.time.setPlaceholderText("HH:MM")
@@ -45,24 +120,52 @@ class DayDetailDialog(QDialog):
         for c in cfg["task_colors"]:
             self.color.addItem(c)
         row.addWidget(self.color)
+        v.addLayout(row)
+        btns = QHBoxLayout()
         add = QPushButton("Add")
         add.clicked.connect(self._add)
-        row.addWidget(add)
-        v.addLayout(row)
+        btns.addWidget(add)
+        upd = QPushButton("Update selected")
+        upd.clicked.connect(self._update)
+        btns.addWidget(upd)
         delb = QPushButton("Delete selected")
         delb.clicked.connect(self._del)
-        v.addWidget(delb)
+        btns.addWidget(delb)
+        v.addLayout(btns)
         self._refresh()
 
     def _refresh(self):
+        self._loading = True
         self.listw.clear()
         for t in tasks_for(self.date_str):
             txt = t.get("title", "")
             if t.get("time"):
                 txt = f"{t['time']}  -  {txt}"
             item = QListWidgetItem(txt)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if t.get("done") else Qt.CheckState.Unchecked)
             item.setForeground(QColor(t.get("color", self.cfg["accent"])))
+            if t.get("source"):
+                item.setToolTip("From: " + str(t.get("source")))
             self.listw.addItem(item)
+        self._loading = False
+
+    def _item_changed(self, item):
+        if self._loading:
+            return
+        idx = self.listw.row(item)
+        update_task(self.date_str, idx, done=(item.checkState() == Qt.CheckState.Checked))
+
+    def _load_selected(self):
+        if self._loading:
+            return
+        idx = self.listw.currentRow()
+        tasks = tasks_for(self.date_str)
+        if 0 <= idx < len(tasks):
+            t = tasks[idx]
+            self.title.setText(t.get("title", ""))
+            self.time.setText(t.get("time", ""))
+            self.color.setCurrentText(t.get("color", self.cfg["accent"]))
 
     def _add(self):
         title = self.title.text().strip()
@@ -72,6 +175,16 @@ class DayDetailDialog(QDialog):
                                  "time": self.time.text().strip(), "done": False})
         self.title.clear()
         self.time.clear()
+        self._refresh()
+
+    def _update(self):
+        idx = self.listw.currentRow()
+        title = self.title.text().strip()
+        if idx < 0 or not title:
+            return
+        update_task(self.date_str, idx, title=title,
+                    time=self.time.text().strip(),
+                    color=self.color.currentText())
         self._refresh()
 
     def _del(self):
@@ -91,13 +204,18 @@ class Overlay(QWidget):
         self.edit_mode = False
         self.desktop_mode = desktop_mode
         self.layout_mode = self.cfg.get("layout", "corner")
+        self.status_callback = None
+        self.sync_status = ""
         self._dragging_window = False
         self._drag_offset = QPoint()
         self._dragging_clock = False
-        self._clock_offset = self.cfg.get("clock_pos")
-        if self._clock_offset is None:
-            self._clock_offset = [40, 40]
+        self._clock_offset = self.cfg.get("clock_pos") or [40, 40]
         self._window_offset = self.cfg.get("window_pos")
+        self._press_pos = None
+        self._press_global = None
+        self._faded = False
+        self._anim = None
+        self._last_status = None
         self._setup_window()
         self._apply_layout(initial=True)
         self._timer = QTimer(self)
@@ -109,6 +227,7 @@ class Overlay(QWidget):
         QTimer.singleShot(2000, self._sync_all)
         self.update()
 
+    # ---- window setup ----
     def _setup_window(self):
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint |
@@ -117,15 +236,18 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
+    def _screen(self):
+        screens = QApplication.screens()
+        idx = self.cfg.get("screen_index", 0) or 0
+        if 0 <= idx < len(screens):
+            return screens[idx]
+        return QApplication.primaryScreen()
+
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
         if mode == "fullwall":
-            try:
-                from win.desktop_parent import parent_to_desktop
-                parent_to_desktop(int(self.winId()))
-            except Exception:
-                pass
             self.showFullScreen()
+            _parent_fullwall(self)
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
@@ -133,26 +255,19 @@ class Overlay(QWidget):
             if self._window_offset:
                 self.move(self._window_offset[0], self._window_offset[1])
             else:
-                # top-right of primary screen
-                screen = QApplication.primaryScreen().geometry()
-                self.move(screen.width() - 480, 20)
+                geo = self._screen().availableGeometry()
+                self.move(geo.right() - 480, geo.top() + 20)
             self.show()
         elif mode == "tray":
-            # hidden until clicked
             self.hide()
 
     def set_layout(self, mode):
         self.layout_mode = mode
         self.cfg["layout"] = mode
         save_config(self.cfg)
-        # reset flags
         if mode == "fullwall":
-            try:
-                from win.desktop_parent import parent_to_desktop
-                parent_to_desktop(int(self.winId()))
-            except Exception:
-                pass
             self.showFullScreen()
+            _parent_fullwall(self)
         elif mode == "corner":
             self.showNormal()
             self.resize(460, 360)
@@ -171,8 +286,28 @@ class Overlay(QWidget):
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.update()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.cfg.get("fade_in", True) and not self._faded and self.layout_mode != "fullwall":
+            self._faded = True
+            self.setWindowOpacity(0.0)
+            anim = QPropertyAnimation(self, b"windowOpacity", self)
+            anim.setDuration(220)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.start()
+            self._anim = anim
+
     def _tick(self):
         self.now = datetime.datetime.now()
+        if self.sync_status and self.sync_status != self._last_status:
+            self._last_status = self.sync_status
+            if self.status_callback:
+                try:
+                    self.status_callback(self.sync_status)
+                except Exception:
+                    pass
         if self.layout_mode == "tray" and not self.isVisible():
             return
         if self.cfg.get("show_on_desktop_only", True) and self.layout_mode == "fullwall":
@@ -192,43 +327,92 @@ class Overlay(QWidget):
         except Exception:
             return True
 
+    def _set_status(self, text):
+        # May be called from a worker thread: only store the text here.
+        self.sync_status = text
+
     def _sync_all(self):
+        self._set_status("Syncing…")
+
         def worker():
+            errors = []
             try:
                 if g_ok():
                     evs = g_fetch()
-                    if evs:
-                        merge_external(evs)
-                import os
+                    merge_external(evs or {}, sources={"google"})
+            except Exception as e:
+                errors.append("google: " + str(e))
+            try:
                 ics = self.cfg.get("ics_path")
-                if ics:
-                    if os.path.exists(ics) or ics.startswith("http"):
-                        from integrations.ical import parse_ics
-                        merge_external(parse_ics(ics, source="ical",
-                                                default_color=self.cfg.get("source_colors", {}).get("ical")))
+                if ics and (os.path.exists(ics) or ics.startswith("http")):
+                    merge_external(
+                        parse_ics(ics, source="ical",
+                                  default_color=self.cfg.get("source_colors", {}).get("ical")),
+                        sources={"ical"})
+            except Exception as e:
+                errors.append("ical: " + str(e))
+            try:
                 url = self.cfg.get("ics_url")
                 if url:
-                    from integrations.ical import parse_ics
-                    # guess source from url
                     src = "outlook" if "outlook" in url.lower() else "ical"
-                    merge_external(parse_ics(url, source=src,
-                                            default_color=self.cfg.get("source_colors", {}).get(src)))
+                    merge_external(
+                        parse_ics(url, source=src,
+                                  default_color=self.cfg.get("source_colors", {}).get(src)),
+                        sources={src})
             except Exception as e:
-                print("sync error:", e)
+                errors.append("url: " + str(e))
+            if errors:
+                print("sync error:", "; ".join(errors))
+                self._set_status("Sync error")
+            else:
+                self._set_status("Synced " + datetime.datetime.now().strftime("%H:%M"))
+
+        import threading
         threading.Thread(target=worker, daemon=True).start()
 
+    # ---- painting ----
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
+        self._draw_background(p, w, h)
         if self.cfg.get("show_clock", True):
             self._draw_clock(p, self._clock_offset[0], self._clock_offset[1])
         self._draw_calendar(p, w, h)
+        if self.sync_status:
+            p.setFont(_font(self.cfg, 8))
+            p.setPen(QColor(255, 255, 255, 120))
+            p.drawText(12, h - 8, self.sync_status)
         p.end()
+
+    def _draw_background(self, p, w, h):
+        cfg = self.cfg
+        if not cfg.get("gradient_enabled", True):
+            return
+        c1 = QColor(cfg.get("gradient_start", "#232844"))
+        c2 = QColor(cfg.get("gradient_end", "#10121c"))
+        try:
+            a = max(0.0, min(1.0, float(cfg.get("opacity", 0.72))))
+        except Exception:
+            a = 0.72
+        c1.setAlphaF(a)
+        c2.setAlphaF(a)
+        g = QLinearGradient(0, 0, w, h)
+        g.setColorAt(0.0, c1)
+        g.setColorAt(1.0, c2)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(g)
+        if self.layout_mode == "fullwall":
+            p.drawRect(0, 0, w, h)
+        else:
+            p.drawRoundedRect(0, 0, w, h, 14, 14)
 
     def _draw_clock(self, p, x, y):
         cfg = self.cfg
-        t = self.now.strftime("%H:%M")
+        if cfg.get("clock_24h", True):
+            t = self.now.strftime("%H:%M")
+        else:
+            t = self.now.strftime("%I:%M %p").lstrip("0")
         d = self.now.strftime("%A, %d %B %Y")
         font = _font(cfg, 46, QFont.Weight.Light)
         p.setFont(font)
@@ -254,6 +438,16 @@ class Overlay(QWidget):
         cell_h = max(20, (cal_h - 40) // 6)
         return cal_w, cal_h, cx, cy, cell_w, cell_h
 
+    def _arrow_rects(self, w, h):
+        cal_w, cal_h, cx, cy, cell_w, cell_h = self._calendar_geometry(w, h)
+        fullwall = self.layout_mode == "fullwall"
+        ty = (cy - 10 if fullwall else cy)
+        size = 26
+        y = ty - 20
+        right = QRect(int(cx + cal_w - size), int(y), size, size)
+        left = QRect(int(cx + cal_w - 2 * size - 6), int(y), size, size)
+        return left, right
+
     def _draw_calendar(self, p, w, h):
         cfg = self.cfg
         cal_w, cal_h, cx, cy, cell_w, cell_h = self._calendar_geometry(w, h)
@@ -262,6 +456,12 @@ class Overlay(QWidget):
         p.setFont(fh)
         p.setPen(QColor(255, 255, 255, 220))
         p.drawText(cx, cy - 10 if self.layout_mode == "fullwall" else cy, title)
+        # month arrows
+        left, right = self._arrow_rects(w, h)
+        p.setFont(_font(cfg, 16, QFont.Weight.DemiBold))
+        p.setPen(QColor(255, 255, 255, 170))
+        p.drawText(left, Qt.AlignmentFlag.AlignCenter, "‹")
+        p.drawText(right, Qt.AlignmentFlag.AlignCenter, "›")
         hy = cy + (10 if self.layout_mode == "fullwall" else 24)
         # day headers
         fday = _font(cfg, 10, QFont.Weight.Medium)
@@ -278,8 +478,7 @@ class Overlay(QWidget):
                 y = y0 + wi * cell_h
                 if d.month != self.view_month:
                     p.setPen(QColor(255, 255, 255, 60))
-                    fn = _font(cfg, 11)
-                    p.setFont(fn)
+                    p.setFont(_font(cfg, 11))
                     p.drawText(x + 8, y + 18, str(d.day))
                     continue
                 # cell bg
@@ -288,16 +487,14 @@ class Overlay(QWidget):
                 p.drawRoundedRect(x + 2, y + 2, cell_w - 4, cell_h - 4, 6, 6)
                 # day number
                 p.setPen(QColor(255, 255, 255, 200))
-                fn = _font(cfg, 11, QFont.Weight.Medium)
-                p.setFont(fn)
+                p.setFont(_font(cfg, 11, QFont.Weight.Medium))
                 p.drawText(x + 8, y + 18, str(d.day))
                 if d == ty_today:
                     p.setPen(QPen(QColor(cfg["accent"]), 2))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     p.drawRoundedRect(x + 2, y + 2, cell_w - 4, cell_h - 4, 6, 6)
                 # tasks as ribbons
-                ds = d.isoformat()
-                tasks = tasks_for(ds)
+                tasks = tasks_for(d.isoformat())
                 ty2 = y + 26
                 max_ribbons = 4 if self.layout_mode == "fullwall" else 3
                 for t in tasks[:max_ribbons]:
@@ -307,33 +504,57 @@ class Overlay(QWidget):
                     p.setPen(Qt.PenStyle.NoPen)
                     p.drawRoundedRect(x + 6, ty2, cell_w - 12, 14, 3, 3)
                     p.setPen(QColor(255, 255, 255, 235))
-                    ft = _font(cfg, 8)
-                    p.setFont(ft)
-                    p.drawText(x + 8, ty2 + 11, t.get("title", "")[: max(6, (cell_w - 16) // 6)])
+                    p.setFont(_font(cfg, 8))
+                    label = t.get("title", "")[: max(6, (cell_w - 16) // 6)]
+                    if t.get("done"):
+                        label = "✓ " + label
+                    p.drawText(x + 8, ty2 + 11, label)
                     ty2 += 16
                 if len(tasks) > max_ribbons:
                     p.setPen(QColor(255, 255, 255, 140))
                     p.setFont(_font(cfg, 8))
                     p.drawText(x + 8, ty2 + 10, f"+{len(tasks) - max_ribbons} more")
 
+    # ---- colour pickers ----
+    def pick_color(self, key, title):
+        cur = QColor(self.cfg.get(key, "#ffffff"))
+        col = QColorDialog.getColor(cur, None, title)
+        if col.isValid():
+            self.cfg[key] = col.name()
+            save_config(self.cfg)
+            self.update()
+
+    def pick_from_screen(self, key, title):
+        dlg = ScreenEyedropper(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.color and dlg.color.isValid():
+            self.cfg[key] = dlg.color.name()
+            save_config(self.cfg)
+            self.update()
+
     # ---- mouse handling ----
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            pos = event.position().toPoint()
-            # clock drag?
-            if self.cfg.get("clock_draggable", True):
-                cx, cy = self._clock_offset
-                if cx <= pos.x() <= cx + 300 and cy <= pos.y() <= cy + 90:
-                    self._dragging_clock = True
-                    self._clock_drag_start = pos - QPoint(cx, cy)
-                    return
-            # window drag in corner mode (on background)
-            if self.layout_mode == "corner":
-                self._dragging_window = True
-                self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        pos = event.position().toPoint()
+        left, right = self._arrow_rects(self.width(), self.height())
+        if left.contains(pos):
+            self._prev_month()
+            self.update()
+            return
+        if right.contains(pos):
+            self._next_month()
+            self.update()
+            return
+        if self.cfg.get("clock_draggable", True):
+            cx, cy = self._clock_offset
+            if cx <= pos.x() <= cx + 300 and cy <= pos.y() <= cy + 90:
+                self._dragging_clock = True
+                self._clock_drag_start = pos - QPoint(cx, cy)
                 return
-            # day click
-            self._handle_day_click(pos)
+        self._press_pos = pos
+        self._press_global = event.globalPosition().toPoint()
+        if self.layout_mode == "corner":
+            self._drag_offset = self._press_global - self.frameGeometry().topLeft()
 
     def mouseMoveEvent(self, event):
         if self._dragging_clock:
@@ -343,15 +564,41 @@ class Overlay(QWidget):
             save_config(self.cfg)
             self.update()
             return
-        if self._dragging_window:
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
-            self.cfg["window_pos"] = [self.x(), self.y()]
-            save_config(self.cfg)
+        if self._press_global is None:
             return
+        delta = event.globalPosition().toPoint() - self._press_global
+        if self.layout_mode == "corner" and (self._dragging_window or delta.manhattanLength() > 4):
+            self._dragging_window = True
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
 
     def mouseReleaseEvent(self, event):
         self._dragging_clock = False
-        self._dragging_window = False
+        if self._dragging_window:
+            self._dragging_window = False
+            self._snap_window()
+            self.cfg["window_pos"] = [self.x(), self.y()]
+            save_config(self.cfg)
+        elif self._press_pos is not None:
+            self._handle_day_click(self._press_pos)
+        self._press_pos = None
+        self._press_global = None
+
+    def _snap_window(self):
+        if not self.cfg.get("edge_snap", True) or self.layout_mode != "corner":
+            return
+        screen = QApplication.screenAt(self.frameGeometry().center()) or self._screen()
+        g = screen.availableGeometry()
+        x, y = self.x(), self.y()
+        margin = 18
+        if abs(x - g.left()) < margin:
+            x = g.left()
+        if abs(g.right() - (x + self.width())) < margin:
+            x = g.right() - self.width() + 1
+        if abs(y - g.top()) < margin:
+            y = g.top()
+        if abs(g.bottom() - (y + self.height())) < margin:
+            y = g.bottom() - self.height() + 1
+        self.move(x, y)
 
     def _handle_day_click(self, pos):
         w, h = self.width(), self.height()
@@ -401,6 +648,17 @@ class Overlay(QWidget):
             self.view_year -= 1
         else:
             self.view_month -= 1
+
+    def next_screen(self):
+        n = len(QApplication.screens())
+        if n <= 1:
+            return
+        self.cfg["screen_index"] = (self.cfg.get("screen_index", 0) + 1) % n
+        save_config(self.cfg)
+        if self.layout_mode == "corner":
+            geo = self._screen().availableGeometry()
+            self.move(geo.left() + 20, geo.top() + 20)
+        self.update()
 
     def open_from_tray(self):
         if self.layout_mode == "tray":

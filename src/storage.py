@@ -64,6 +64,16 @@ def merge_external(events_by_date, sources=None):
         json.dump(data, f, indent=2)
 
 
+def update_task(date_str, index, **changes):
+    """Change fields of one task in place (title, time, color, done)."""
+    tasks = tasks_for(date_str)
+    if 0 <= index < len(tasks):
+        tasks[index].update(changes)
+        set_tasks(date_str, tasks)
+        return True
+    return False
+
+
 def delete_task(date_str, index):
     tasks = tasks_for(date_str)
     if 0 <= index < len(tasks):

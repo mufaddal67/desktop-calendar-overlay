@@ -1,12 +1,16 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .venv/
 venv/
-.env
-*.json.bak
+
+# Secrets / local data
 credentials.json
 token.json
+
+# OS / editor
 .DS_Store
-build/
-dist/
-*.spec
+Thumbs.db
+.idea/
+.vscode/
