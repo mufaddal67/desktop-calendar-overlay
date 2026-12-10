@@ -14,7 +14,6 @@ from overlay_mac import Overlay
 
 def main():
     app = QApplication(sys.argv)
-    app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
     app.setQuitOnLastWindowClosed(False)
     ov = Overlay(desktop_mode=True)
 
