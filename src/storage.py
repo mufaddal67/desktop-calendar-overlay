@@ -36,17 +36,30 @@ def add_task(date_str, task):
     set_tasks(date_str, tasks)
 
 
-def merge_external(events_by_date):
-    """Merge externally fetched events, replacing previous ones with same source."""
+def merge_external(events_by_date, sources=None):
+    """Merge externally fetched events, replacing previous ones from the same source only.
+
+    Only tasks whose ``source`` matches a source present in the incoming events
+    (or in ``sources``) are removed; manual tasks and tasks from other sources
+    are kept.
+    """
     data = _load_raw()
-    # remove old external entries
+    if sources is None:
+        sources = set()
+        for evs in (events_by_date or {}).values():
+            for e in (evs or []):
+                if isinstance(e, dict) and e.get("source"):
+                    sources.add(e.get("source"))
+    sources = set(sources or ())
+    # remove old external entries only for the sources being updated
     for d in list(data.keys()):
-        data[d] = [t for t in data[d] if not t.get("source")]
+        data[d] = [t for t in data[d]
+                   if not (t.get("source") and t.get("source") in sources)]
         if not data[d]:
             del data[d]
-    for d, evs in events_by_date.items():
+    for d, evs in (events_by_date or {}).items():
         data.setdefault(d, [])
-        data[d].extend(evs)
+        data[d].extend(evs or [])
     with open(STORE_PATH, "w") as f:
         json.dump(data, f, indent=2)
 

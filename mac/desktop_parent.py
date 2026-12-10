@@ -6,28 +6,33 @@ def set_desktop_level(qwidget):
     """Best-effort: place window at desktop level. Requires PyObjC."""
     try:
         import Cocoa  # noqa
-        from Cocoa import NSApp
     except Exception as e:
         print("PyObjC not available, window stays normal:", e)
         return False
+    ns_window = None
     try:
-        # Get the NSWindow backing the QWidget
-        win_id = int(qwidget.winId())
-        # Find matching NSWindow
-        ns_window = None
-        for w in NSApp.windows():
-            if int(w.windowNumber()) == win_id or w.contentView().superview() is not None:
-                # fallback: pick the newest window
-                ns_window = w
-        if ns_window is None and NSApp.windows():
-            ns_window = NSApp.windows()[-1]
-        if ns_window is None:
-            return False
-        # Desktop level: behind icons
-        # kCGDesktopWindowLevel is 0? Use 0 (desktop) + 1 to be above wallpaper
-        ns_window.setLevel_(0)  # desktop level
-        # Collection behavior: show on all spaces, stationary
-        ns_window.setCollectionBehavior_(1 << 0 | 1 << 4 | 1 << 5)  # canJoinAllSpaces | stationary | ignoresCycle
+        import objc
+        from Cocoa import NSView
+        view = objc.objc_object(c_void_p=int(qwidget.winId()))
+        ns_window = getattr(view, "window", lambda: None)()
+        if ns_window is None and hasattr(view, "window"):
+            ns_window = view.window()
+    except Exception as e:
+        print("mac desktop parenting: view lookup failed:", e)
+    if ns_window is None:
+        try:
+            from Cocoa import NSApp
+            if NSApp.windows():
+                ns_window = NSApp.windows()[-1]
+        except Exception:
+            pass
+    if ns_window is None:
+        return False
+    try:
+        # Desktop level: 0 is the desktop; keep just above the wallpaper.
+        ns_window.setLevel_(0)
+        # canJoinAllSpaces | stationary | ignoresCycle
+        ns_window.setCollectionBehavior_(1 << 0 | 1 << 4 | 1 << 5)
         ns_window.setCanBecomeKeyWindow_(False)
         ns_window.setCanBecomeMainWindow_(False)
         return True

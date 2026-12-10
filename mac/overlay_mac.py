@@ -120,12 +120,12 @@ class Overlay(QWidget):
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
         if mode == "fullwall":
+            self.showFullScreen()
             try:
                 from desktop_parent import set_desktop_level
                 set_desktop_level(self)
             except Exception:
                 pass
-            self.showFullScreen()
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
@@ -147,12 +147,12 @@ class Overlay(QWidget):
         save_config(self.cfg)
         # reset flags
         if mode == "fullwall":
+            self.showFullScreen()
             try:
                 from desktop_parent import set_desktop_level
                 set_desktop_level(self)
             except Exception:
                 pass
-            self.showFullScreen()
         elif mode == "corner":
             self.showNormal()
             self.resize(460, 360)
