@@ -125,10 +125,26 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
+    def _is_desktop_foreground(self):
+        try:
+            import ctypes
+            u = ctypes.windll.user32
+            hwnd = u.GetForegroundWindow()
+            buf = ctypes.create_unicode_buffer(256)
+            u.GetClassNameW(hwnd, buf, 256)
+            name = buf.value.lower()
+            return name in ("progman", "workerw", "shell_traywnd") or hwnd == 0
+        except Exception:
+            return True
+
     def _tick(self):
         self.now = datetime.datetime.now()
-        # only repaint the clock region to save CPU
-        self.update(30, 30, 340, 110)
+        if not self.cfg.get("show_on_desktop_only", True):
+            self.update(30, 30, 340, 110)
+            return
+        if self._is_desktop_foreground() or self.edit_mode:
+            self.update(30, 30, 340, 110)
+            # full repaint occasionally? keep calendar static; update on changes
 
     def _sync_all(self):
         def worker():
