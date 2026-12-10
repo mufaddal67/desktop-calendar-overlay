@@ -211,15 +211,14 @@ class Overlay(QWidget):
         y0 = hy + 24
         for wi, week in enumerate(weeks):
             for di, d in enumerate(week):
+                x = cx + di*cell_w
+                y = y0 + wi*cell_h
                 if d.month != self.view_month:
-                    # dimmed day from adjacent month
                     p.setPen(QColor(255, 255, 255, 60))
                     fn = QFont("Segoe UI", 11)
                     p.setFont(fn)
                     p.drawText(x + 8, y + 18, str(d.day))
                     continue
-                x = cx + di*cell_w
-                y = y0 + wi*cell_h
                 # cell bg subtle
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor(255,255,255, 18))
@@ -289,11 +288,12 @@ class Overlay(QWidget):
                 self.set_edit_mode(False)
                 return
             self.close()
-        elif event.modifiers() == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
-            if event.key() == Qt.Key.Key_Right:
-                self._next_month()
-            elif event.key() == Qt.Key.Key_Left:
-                self._prev_month()
+        if event.key() == Qt.Key.Key_Right:
+            self._next_month()
+            self.update()
+        elif event.key() == Qt.Key.Key_Left:
+            self._prev_month()
+            self.update()
         self.update()
 
     def _next_month(self):

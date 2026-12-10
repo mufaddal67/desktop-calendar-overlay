@@ -12,6 +12,7 @@ DEFAULTS = {
     "accent": "#7aa2f7",
     "google_calendar_id": "primary",
     "sync_interval_minutes": 15,
+    "ics_path": None,
     "task_colors": ["#7aa2f7", "#9ece6a", "#e0af68", "#f7768e", "#bb9af7", "#7dcfff"],
 }
 
