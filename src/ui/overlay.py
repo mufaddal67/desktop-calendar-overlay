@@ -251,7 +251,7 @@ class Overlay(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-            self.resize(460, 360)
+            self.resize(460, 440)
             if self._window_offset:
                 self.move(self._window_offset[0], self._window_offset[1])
             else:
@@ -270,7 +270,7 @@ class Overlay(QWidget):
             _parent_fullwall(self)
         elif mode == "corner":
             self.showNormal()
-            self.resize(460, 360)
+            self.resize(460, 440)
             self.show()
         elif mode == "tray":
             self.hide()
@@ -414,26 +414,27 @@ class Overlay(QWidget):
         else:
             t = self.now.strftime("%I:%M %p").lstrip("0")
         d = self.now.strftime("%A, %d %B %Y")
-        font = _font(cfg, 46, QFont.Weight.Light)
+        font = _font(cfg, 40 if self.layout_mode != "fullwall" else 46, QFont.Weight.Light)
         p.setFont(font)
         p.setPen(QColor(255, 255, 255, 230))
-        p.drawText(x, y + 50, t)
-        f2 = _font(cfg, 14)
+        p.drawText(x, y + 44, t)
+        f2 = _font(cfg, 13)
         p.setFont(f2)
         p.setPen(QColor(255, 255, 255, 170))
-        p.drawText(x, y + 80, d)
+        p.drawText(x, y + 68, d)
 
     def _calendar_geometry(self, w, h):
+        has_clock = self.cfg.get("show_clock", True)
         if self.layout_mode == "fullwall":
             cal_w = w - 80
-            cal_h = h - 160
             cx = 40
-            cy = 90
+            cy = 170 if has_clock else 60
+            cal_h = h - cy - 60
         else:
             cal_w = min(420, w - 40)
-            cal_h = min(320, h - 120)
             cx = 20
-            cy = 90
+            cy = 136 if has_clock else 20
+            cal_h = h - cy - 20
         cell_w = max(20, cal_w // 7)
         cell_h = max(20, (cal_h - 40) // 6)
         return cal_w, cal_h, cx, cy, cell_w, cell_h
