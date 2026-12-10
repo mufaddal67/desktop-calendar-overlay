@@ -1,14 +1,20 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
-from PyQt6.QtGui import QIcon, QAction
 from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+from PyQt6.QtGui import QAction
+
+Qt.setHighDpiScaleFactorRoundingPolicy(
+    Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+
 from ui.overlay import Overlay
 from win.desktop_parent import parent_to_desktop
 
+
 def main():
     app = QApplication(sys.argv)
+    app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
     app.setQuitOnLastWindowClosed(False)
     ov = Overlay(desktop_mode=True)
 
@@ -29,19 +35,23 @@ def main():
 
     def toggle_edit():
         ov.set_edit_mode(not ov.edit_mode)
+
     def sync():
-        ov._sync_google()
+        ov._sync_all()
+
     def toggle_hide():
         if ov.isVisible():
             ov.hide()
         else:
             ov.show()
+
     act_edit.triggered.connect(toggle_edit)
     act_sync.triggered.connect(sync)
     act_hide.triggered.connect(toggle_hide)
     act_quit.triggered.connect(app.quit)
 
     sys.exit(app.exec())
+
 
 if __name__ == "__main__":
     main()

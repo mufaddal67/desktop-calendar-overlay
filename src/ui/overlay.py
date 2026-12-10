@@ -84,7 +84,10 @@ class Overlay(QWidget):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(1000)
-        QTimer.singleShot(2000, self._sync_google)
+        self._sync_timer = QTimer(self)
+        self._sync_timer.timeout.connect(self._sync_all)
+        self._sync_timer.start(self.cfg.get("sync_interval_minutes", 15) * 60 * 1000)
+        QTimer.singleShot(2000, self._sync_all)
         if desktop_mode:
             parent_to_desktop(int(self.winId()))
         self.showFullScreen()
@@ -140,10 +143,10 @@ class Overlay(QWidget):
     def _tick(self):
         self.now = datetime.datetime.now()
         if not self.cfg.get("show_on_desktop_only", True):
-            self.update(30, 30, 340, 110)
+            self.update(20, 20, 420, 130)
             return
         if self._is_desktop_foreground() or self.edit_mode:
-            self.update(30, 30, 340, 110)
+            self.update(20, 20, 420, 130)
             # full repaint occasionally? keep calendar static; update on changes
 
     def _sync_all(self):
@@ -217,6 +220,11 @@ class Overlay(QWidget):
         for wi, week in enumerate(weeks):
             for di, d in enumerate(week):
                 if d.month != self.view_month:
+                    # dimmed day from adjacent month
+                    p.setPen(QColor(255, 255, 255, 60))
+                    fn = QFont("Segoe UI", 11)
+                    p.setFont(fn)
+                    p.drawText(x + 8, y + 18, str(d.day))
                     continue
                 x = cx + di*cell_w
                 y = y0 + wi*cell_h
