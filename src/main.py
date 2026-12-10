@@ -9,6 +9,7 @@ QApplication.setHighDpiScaleFactorRoundingPolicy(
     Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
 
 from ui.overlay import Overlay
+from ui.settings import SettingsWindow
 from config import load as load_config, save as save_config
 
 
@@ -41,6 +42,9 @@ def main():
     tray.setToolTip("Desktop Calendar")
     ov.status_callback = tray.setToolTip
     menu = QMenu()
+    act_settings = QAction("Settings...")
+    menu.addAction(act_settings)
+    menu.addSeparator()
     act_edit = QAction("Toggle edit mode")
     act_sync = QAction("Sync calendars")
     act_show = QAction("Show / Hide")
@@ -83,6 +87,20 @@ def main():
     act_screen = QAction("Move to next screen")
     act_screen.triggered.connect(ov.next_screen)
     act_quit = QAction("Quit")
+    action_settings = None
+
+    def open_settings():
+        nonlocal action_settings
+        win = SettingsWindow(load_config(), on_apply=ov.apply_settings,
+                             on_sync=ov._sync_all)
+        action_settings = win
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    act_settings.triggered.connect(open_settings)
+    act_edit.triggered.connect(lambda: ov.set_edit_mode(not ov.edit_mode))
+    act_sync.triggered.connect(ov._sync_all)
     menu.addAction(act_edit)
     menu.addAction(act_sync)
     menu.addAction(act_show)
@@ -95,11 +113,15 @@ def main():
     menu.addSeparator()
     menu.addAction(act_quit)
     tray.setContextMenu(menu)
-    tray.activated.connect(lambda reason: ov.open_from_tray() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+    def on_tray(reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            ov.open_from_tray()
+        elif reason == QSystemTrayIcon.ActivationReason.DoubleClick:
+            open_settings()
+
+    tray.activated.connect(on_tray)
     tray.show()
 
-    act_edit.triggered.connect(lambda: ov.set_edit_mode(not ov.edit_mode))
-    act_sync.triggered.connect(ov._sync_all)
     act_show.triggered.connect(lambda: (ov.hide() if ov.isVisible() else (ov.show(), ov.raise_())))
     act_quit.triggered.connect(app.quit)
 

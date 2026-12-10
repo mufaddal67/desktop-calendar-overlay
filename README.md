@@ -3,91 +3,129 @@
 A lightweight, transparent calendar that lives on your desktop wallpaper.
 
 It shows the whole month at once, with translucent coloured blocks for each
-task/event on every day, plus a classy clock and date. It can sync with
-Google Calendar (and any calendar that speaks iCal). You can edit tasks
-right on the overlay. It only appears while you are looking at your
-desktop, and it uses little CPU/RAM.
+task/event on every day, plus a clock and date. It syncs with Google Calendar
+and with any calendar that speaks iCal (Outlook, Apple, Google links). You can
+add and edit tasks right on the overlay. It only repaints while you look at the
+desktop, so it uses little CPU.
 
-## Status
+## Download and run (for friends testing it)
 
-Work in progress. Built step by step.
+**Windows**
 
-## Run
+1. Go to https://github.com/mufaddal67/desktop-calendar-overlay
+2. Press the green `Code` button, then `Download ZIP`.
+3. Unzip the folder.
+4. Double-click `run_windows.bat`. The first run installs the packages, then the
+   calendar appears in the top-right corner. A calendar icon sits in the tray.
 
-```
-pip install -r requirements.txt
-python src/main.py
-```
+**macOS**
 
-macOS: `pip install -r mac/requirements-mac.txt` then `python mac/main.py`.
-Both platforms share the same UI code.
+1. Download the ZIP the same way and unzip it.
+2. In Terminal, run `chmod +x run_mac.command` once.
+3. Double-click `run_mac.command`. It installs the packages and starts the app.
+
+The tray icon sits near the clock. Right-click it for the menu. Left-click it
+to show or hide the calendar.
+
+To remove it, quit from the tray menu and delete the folder. Settings live in
+`~/.desktop_calendar.json`; tasks live in `~/.desktop_calendar_tasks.json`.
+
+## Settings
+
+Right-click the tray icon and choose `Settings...`. The window has five tabs,
+each with its own headings:
+
+- **Clock**: show the clock, 24-hour or 12-hour time, drag the clock, reset its
+  position, sync interval, duplicate removal.
+- **Calendar**: layout, background strength, edge snap, fade in, clicking days
+  on the wallpaper, font, font scale, screen.
+- **Colours**: gradient on/off, gradient start and end, accent colour, task
+  palette. Click a colour for the spectrum. Right-click it to pick a colour
+  from the screen with the dropper.
+- **Calendars**: add, remove and enable calendars. Sync now.
+- **Days**: pick a day and open it, or click any day on the calendar.
+
+Press `Apply` to keep the window open, `Save` to close it, or `Cancel` to leave
+the settings as they were.
 
 ## Layouts
 
-Switch via tray menu:
 - `corner`: compact widget in the top-right, draggable.
 - `fullwall`: calendar covers the whole wallpaper, transparent.
-- `tray`: hidden until you click the tray icon, then opens enlarged.
+- `tray`: hidden until you click the tray icon.
 
-## Look and colours
+## Tasks on a day
 
-- Tray -> `Overlay colour` -> `Gradient start…` / `Gradient end…` / `Accent…`
-  opens a colour spectrum picker.
-- The same menu has `Pick … from screen`, a dropper that freezes the screen
-  and takes the colour under your click.
-- `Show gradient background` toggles the translucent gradient.
-- `opacity` in `~/.desktop_calendar.json` sets how strong the background is.
-- Tray -> `12-hour clock` switches between 24-hour and 12-hour time.
+Click a day on the calendar. A wide window opens for that day:
 
-## Fonts
+- Type a title, a time like `09:30`, pick a colour, press `Add`.
+- Select a task, change the fields, press `Update selected`.
+- Tick a task to mark it done.
+- Press `Delete selected`, or `Close` / `Cancel` to leave.
 
-Switch via tray menu. Scale in `~/.desktop_calendar.json` (`font_scale`).
+## Many calendars and duplicates
+
+Add any number of calendars in `Settings... > Calendars`. Each calendar has a
+name, a type and a colour:
+
+- **Google Calendar**: type the calendar ID, usually `primary`.
+- **iCal / Outlook**: use an `.ics` link or a local `.ics` file.
+
+All calendars show together. If the same event (same day, same time, same
+title) comes from two calendars, the app keeps it once. A task you wrote
+yourself always wins over a synced copy. If you remove a calendar, its events
+are removed on the next sync. `Remove duplicates now` cleans the current store.
 
 ## Controls
 
 - `<` / `>` arrows in the calendar header change month.
 - Drag the clock to move it (when `clock_draggable` is true).
-- Drag the window background in corner layout to move it; it snaps to screen edges.
-- Click a day for a wide detail view of that day's tasks with times.
-- In the detail view, tick a task to mark it done, or select it and use
-  `Update selected` to edit it in place.
-- `Left` / `Right` arrows change month (when focused).
-- `Esc` exits edit mode / hides (tray layout) / closes.
+- Drag the window in corner layout; it snaps to screen edges.
+- Click a day for the detail view.
+- `Left` / `Right` arrows change month when the overlay has focus.
+- `Esc` leaves edit mode / hides the tray overlay / closes.
 - Tray -> `Move to next screen` moves the widget to another monitor.
 
 ## Google Calendar setup
 
 1. Create a project in Google Cloud Console.
 2. Enable the Google Calendar API.
-3. Create OAuth 2.0 Desktop credentials and download as `credentials.json`.
+3. Create OAuth 2.0 Desktop credentials and download them as `credentials.json`.
 4. Put `credentials.json` in the folder you run the app from.
-5. On first sync a browser window opens for login; token is saved to `~/.desktop_calendar_token.json`.
+5. On the first sync a browser window opens for login; the token is saved to
+   `~/.desktop_calendar_token.json`.
 
-## iCal
+Without `credentials.json`, iCal calendars still work.
 
-Set `"ics_path"` in `~/.desktop_calendar.json` to a local `.ics` file to import it.
-Set `"ics_url"` for a remote feed (Outlook, Google, Apple).
-Synced events replace only events from the same source; your manual tasks
-and other calendars are kept.
+## Simulate the macOS run
+
+`python tools/simulate_mac.py` fakes PyObjC, runs the macOS desktop code path,
+draws the overlay at MacBook screen size and saves PNG images. It runs on
+Windows too, so you can check the Mac look without a Mac. It is a simulation,
+not a real Mac test.
 
 ## Project layout
 
 ```
 src/
-  main.py              entry point
+  main.py              entry point + tray menu
   config.py            settings
-  storage.py           local task store
-  calendar_model.py    month grid + tasks
-  ui/                  PyQt6 windows and widgets (shared by both OSes)
-  integrations/        Google Calendar + iCal sync
+  storage.py           local task store, merge and duplicate removal
+  calendar_model.py    month grid
+  ui/overlay.py        overlay, day view, colour dropper
+  ui/settings.py       settings window
+  integrations/        Google Calendar and iCal sync
   win/                 Windows desktop (WorkerW) parenting
 mac/
   main.py              macOS launcher
   desktop_parent.py    PyObjC desktop-level placement
+tools/
+  simulate_mac.py      macOS run simulation and screenshots
 ```
 
 ## Notes
 
-- The desktop-wallpaper overlay uses the WorkerW trick on Windows and
-  PyObjC window levels on macOS.
-- Google Calendar needs a `credentials.json` from Google Cloud Console.
+- The wallpaper overlay uses the WorkerW trick on Windows and PyObjC window
+  levels on macOS. The macOS path is written but not yet tested on Mac
+  hardware; the simulation covers the code path only.
+- Needs Python 3.9 or newer.

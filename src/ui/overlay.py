@@ -9,9 +9,10 @@ from PyQt6.QtWidgets import (QWidget, QApplication, QDialog, QVBoxLayout,
                              QColorDialog)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import load as load_config, save as save_config
-from storage import (merge_external, tasks_for, add_task, delete_task,
-                     update_task)
+from config import (load as load_config, save as save_config,
+                    calendar_source)
+from storage import (merge_external, prune_sources, tasks_for, add_task,
+                     delete_task, update_task)
 from calendar_model import month_grid, MONTHS, DAYS, today
 from integrations.google_calendar import is_available as g_ok, fetch_events as g_fetch
 from integrations.ical import parse_ics
@@ -131,6 +132,13 @@ class DayDetailDialog(QDialog):
         delb = QPushButton("Delete selected")
         delb.clicked.connect(self._del)
         btns.addWidget(delb)
+        btns.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        btns.addWidget(close)
+        btns.addWidget(cancel)
         v.addLayout(btns)
         self._refresh()
 
@@ -248,7 +256,9 @@ class Overlay(QWidget):
         if mode == "fullwall":
             self.showFullScreen()
             _parent_fullwall(self)
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            clickable = bool(self.cfg.get("fullwall_clickable", False))
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                               not (clickable or self.edit_mode))
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.resize(460, 440)
@@ -265,20 +275,30 @@ class Overlay(QWidget):
         self.layout_mode = mode
         self.cfg["layout"] = mode
         save_config(self.cfg)
-        if mode == "fullwall":
-            self.showFullScreen()
-            _parent_fullwall(self)
-        elif mode == "corner":
+        self.apply_settings(self.cfg)
+
+    def apply_settings(self, cfg=None):
+        """Use a saved settings dict at once: layout, colours, timers."""
+        if cfg:
+            self.cfg = cfg
+        self.layout_mode = self.cfg.get("layout", "corner")
+        self._clock_offset = self.cfg.get("clock_pos") or [40, 40]
+        self._window_offset = self.cfg.get("window_pos")
+        self._sync_timer.start(max(1, int(self.cfg.get("sync_interval_minutes", 15))) * 60 * 1000)
+        if self.layout_mode in ("fullwall", "corner"):
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.showNormal()
-            self.resize(460, 440)
-            self.show()
-        elif mode == "tray":
+            self._apply_layout()
+        elif self.layout_mode == "tray":
             self.hide()
+        self._faded = False
+        self.update()
 
     def set_edit_mode(self, on):
         self.edit_mode = on
         if self.layout_mode == "fullwall":
-            if on:
+            clickable = bool(self.cfg.get("fullwall_clickable", False))
+            if on or clickable:
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
                 self.raise_()
                 self.activateWindow()
@@ -332,35 +352,43 @@ class Overlay(QWidget):
         self.sync_status = text
 
     def _sync_all(self):
-        self._set_status("Syncing…")
+        self._set_status("Syncing...")
+        cfg = self.cfg
+        calendars = [c for c in cfg.get("calendars", [])
+                     if c.get("enabled", True)]
+        dedupe = bool(cfg.get("dedupe_sync", True))
 
         def worker():
             errors = []
+            active = set()
+            for cal in calendars:
+                ctype = (cal.get("type") or "ics").lower()
+                value = (cal.get("value") or "").strip()
+                src = calendar_source(cal)
+                active.add(src)
+                name = cal.get("name") or value or ctype
+                try:
+                    if ctype == "google":
+                        if not g_ok():
+                            errors.append(name + ": no credentials.json")
+                            continue
+                        evs = g_fetch(calendar_id=value or "primary",
+                                      source=src,
+                                      default_color=cal.get("color"))
+                    elif value and (os.path.exists(value) or value.startswith("http")):
+                        evs = parse_ics(value, source=src,
+                                        default_color=cal.get("color"))
+                    else:
+                        errors.append(name + ": address not found")
+                        continue
+                    merge_external(evs or {}, sources={src}, dedupe=dedupe)
+                except Exception as e:
+                    errors.append(name + ": " + str(e))
+            # drop events of calendars that were removed from the list
             try:
-                if g_ok():
-                    evs = g_fetch()
-                    merge_external(evs or {}, sources={"google"})
-            except Exception as e:
-                errors.append("google: " + str(e))
-            try:
-                ics = self.cfg.get("ics_path")
-                if ics and (os.path.exists(ics) or ics.startswith("http")):
-                    merge_external(
-                        parse_ics(ics, source="ical",
-                                  default_color=self.cfg.get("source_colors", {}).get("ical")),
-                        sources={"ical"})
-            except Exception as e:
-                errors.append("ical: " + str(e))
-            try:
-                url = self.cfg.get("ics_url")
-                if url:
-                    src = "outlook" if "outlook" in url.lower() else "ical"
-                    merge_external(
-                        parse_ics(url, source=src,
-                                  default_color=self.cfg.get("source_colors", {}).get(src)),
-                        sources={src})
-            except Exception as e:
-                errors.append("url: " + str(e))
+                prune_sources(active)
+            except Exception:
+                pass
             if errors:
                 print("sync error:", "; ".join(errors))
                 self._set_status("Sync error")
