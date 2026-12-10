@@ -51,8 +51,14 @@ def fetch_events(days=42):
     events = events_result.get("items", [])
 
     out = {}
-    colors = load_config().get("task_colors", ["#7aa2f7"])
-    for i, e in enumerate(events):
+    GOOGLE_COLORS = {
+        "1": "#7986cb", "2": "#33b679", "3": "#8e24aa", "4": "#e67c73",
+        "5": "#f6bf26", "6": "#f4511e", "7": "#039be5", "8": "#616161",
+        "9": "#3f51b5", "10": "#0b8043", "11": "#d50000",
+    }
+    cfg = load_config()
+    default_color = cfg.get("source_colors", {}).get("google", "#7aa2f7")
+    for e in events:
         start = e.get("start", {}).get("dateTime") or e.get("start", {}).get("date")
         if not start:
             continue
@@ -61,8 +67,10 @@ def fetch_events(days=42):
         time_str = ""
         if "T" in start:
             time_str = start[11:16]
+        cid = e.get("colorId")
+        color = GOOGLE_COLORS.get(cid, default_color) if cid else default_color
         out.setdefault(date_str, []).append({
-            "title": title, "color": colors[i % len(colors)],
+            "title": title, "color": color,
             "time": time_str, "done": False, "source": "google",
         })
     return out

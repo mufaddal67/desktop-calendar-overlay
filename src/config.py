@@ -5,15 +5,23 @@ import os
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar.json")
 
 DEFAULTS = {
-    "position": "bottom-right",   # where the clock sits
+    "layout": "corner",          # corner | fullwall | tray
+    "font_family": "Segoe UI",
+    "font_scale": 1.0,
+    "clock_draggable": True,
+    "clock_pos": None,           # [x, y] or None
+    "window_pos": None,          # [x, y] for corner layout
     "opacity": 0.85,
     "show_clock": True,
     "show_on_desktop_only": True,
     "accent": "#7aa2f7",
     "google_calendar_id": "primary",
     "sync_interval_minutes": 15,
-    "ics_path": None,
     "task_colors": ["#7aa2f7", "#9ece6a", "#e0af68", "#f7768e", "#bb9af7", "#7dcfff"],
+    "ics_path": None,
+    "ics_url": None,
+    "source_colors": {"google": "#7aa2f7", "ical": "#9ece6a", "outlook": "#0078d4"},
+    "fonts": ["Segoe UI", "Calibri", "Consolas", "Georgia", "Tahoma"],
 }
 
 
@@ -24,6 +32,8 @@ def load():
                 data = json.load(f)
             merged = dict(DEFAULTS)
             merged.update(data)
+            # merge nested dicts
+            merged["source_colors"] = {**DEFAULTS["source_colors"], **merged.get("source_colors", {})}
             return merged
         except Exception:
             pass
