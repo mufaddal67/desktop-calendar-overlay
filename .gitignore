@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+*.json.bak
+credentials.json
+token.json
+.DS_Store
+build/
+dist/
+*.spec
