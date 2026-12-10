@@ -21,8 +21,8 @@ desktop, so it uses little CPU.
 **macOS**
 
 1. Download the ZIP the same way and unzip it.
-2. In Terminal, run `chmod +x run_mac.command` once.
-3. Double-click `run_mac.command`. It installs the packages and starts the app.
+2. Open Terminal in that folder and run `bash run_mac.command`. It installs
+   the packages and starts the app.
 
 The tray icon sits near the clock. Right-click it for the menu. Left-click it
 to show or hide the calendar.
