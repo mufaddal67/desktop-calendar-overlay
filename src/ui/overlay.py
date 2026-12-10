@@ -285,6 +285,9 @@ class Overlay(QWidget):
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
+            if self.edit_mode:
+                self.set_edit_mode(False)
+                return
             self.close()
         elif event.modifiers() == (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
             if event.key() == Qt.Key.Key_Right:
