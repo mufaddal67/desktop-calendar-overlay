@@ -70,7 +70,7 @@ jobs:
       - name: Show what will be attached
         run: find dist -type f
       - name: Write the release notes
-        run: python scripts/release_notes.py ${{ github.ref_name }} > release-notes.md
+        run: python3 scripts/release_notes.py ${{ github.ref_name }} > release-notes.md
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
