@@ -57,6 +57,11 @@ each with its own headings:
   colours, text colour, font and font size, accent colour, task palette. Click
   a colour for the spectrum. Right-click it to pick a colour from the screen
   with the dropper.
+
+The text colour follows the wallpaper: the app reads the pixels behind the
+calendar and uses light text on a dark wallpaper, dark text on a light one. It
+looks again when the wallpaper changes. Pick a colour yourself to take over;
+`Read the text colour from the wallpaper` in **Colours** turns it back on.
 - **Calendars**: add, remove and enable calendars, sync now, sync interval,
   duplicate removal.
 - **Days**: pick a day and open it, or click any day on the calendar.

@@ -20,6 +20,7 @@ DEFAULTS = {
     "show_on_desktop_only": True,
     "accent": "#c1442e",
     "text_color": "#1c1a17",     # clock, dates and task text
+    "auto_text": True,            # follow the wallpaper, until the user picks
     "gradient_enabled": False,   # no panel until the user asks for one
     "gradient_start": "#f3efe6",
     "gradient_end": "#e3dccb",
@@ -110,5 +111,7 @@ def load():
 
 def save(cfg):
     cfg.setdefault("look_version", LOOK_VERSION)
+    # Keys that start with "_" are live values, found again each start.
+    data = {k: v for k, v in cfg.items() if not str(k).startswith("_")}
     with open(CONFIG_PATH, "w") as f:
-        json.dump(cfg, f, indent=2)
+        json.dump(data, f, indent=2)

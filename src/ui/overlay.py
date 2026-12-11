@@ -48,8 +48,18 @@ def _accent(cfg):
 
 
 def _ink(cfg, a=255):
-    """Text colour from settings: clock, dates, task labels."""
-    c = QColor(cfg.get("text_color", "#1c1a17"))
+    """Text colour: the wallpaper pick, or the colour the user chose."""
+    hex_ink = cfg.get("text_color", "#1c1a17")
+    if cfg.get("auto_text", True):
+        # A paper panel hides the wallpaper, so text on it stays dark.
+        try:
+            panel_on = (bool(cfg.get("gradient_enabled", False)) and
+                        float(cfg.get("opacity", 0.0)) > 0.01)
+        except Exception:
+            panel_on = False
+        if not panel_on and cfg.get("_auto_ink"):
+            hex_ink = cfg["_auto_ink"]
+    c = QColor(hex_ink)
     if not c.isValid():
         c = QColor("#1c1a17")
     c.setAlpha(int(max(0, min(255, a))))
@@ -321,6 +331,7 @@ class Overlay(QWidget):
         self._quiet_until = 0.0
         self._dialog_open = False
         self._mouse_inside = False
+        self._ink_at = 0.0
         self._hover_date = None
         self.setMouseTracking(True)
         self._setup_window()
@@ -398,6 +409,23 @@ class Overlay(QWidget):
                 QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "tray":
             self.hide()
+        QTimer.singleShot(350, self._sample_ink)
+
+    def _sample_ink(self):
+        """Read the wallpaper and keep a text colour that stays readable."""
+        self._ink_at = time.time()
+        if not self.cfg.get("auto_text", True):
+            if self.cfg.pop("_auto_ink", None):
+                self.update()
+            return
+        try:
+            from ui.wallpaper import auto_ink
+            got = auto_ink(self.frameGeometry(), self._screen())
+        except Exception:
+            got = None
+        if got and got != self.cfg.get("_auto_ink"):
+            self.cfg["_auto_ink"] = got
+            self.update()
 
     def _attach_desktop(self):
         """Put the full-wall overlay on the wallpaper layer. Safe to repeat."""
@@ -447,6 +475,7 @@ class Overlay(QWidget):
             self._drop_to_bottom()
         self._faded = False
         self._user_hidden = False
+        QTimer.singleShot(250, self._sample_ink)
         self.update()
 
     def set_edit_mode(self, on):
@@ -519,6 +548,9 @@ class Overlay(QWidget):
                     pass
         if self.layout_mode == "tray" and not self.isVisible():
             return
+        # Look again now and then: the wallpaper may have changed.
+        if self.isVisible() and time.time() - self._ink_at > 300:
+            self._sample_ink()
         self.update(0, 0, self.width(), self.height())
 
     def _is_desktop_foreground(self):
@@ -806,11 +838,18 @@ class Overlay(QWidget):
             p.drawText(QPointF(r.x() + 1, self.height() - 12), self.sync_status)
 
     # ---- colour pickers ----
+    def _own_text_colour(self):
+        """The user chose a text colour: stop following the wallpaper."""
+        self.cfg["auto_text"] = False
+        self.cfg.pop("_auto_ink", None)
+
     def pick_color(self, key, title):
         cur = QColor(self.cfg.get(key, "#ffffff"))
         col = QColorDialog.getColor(cur, None, title)
         if col.isValid():
             self.cfg[key] = col.name()
+            if key == "text_color":
+                self._own_text_colour()
             save_config(self.cfg)
             self.update()
 
@@ -818,6 +857,8 @@ class Overlay(QWidget):
         dlg = ScreenEyedropper(self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.color and dlg.color.isValid():
             self.cfg[key] = dlg.color.name()
+            if key == "text_color":
+                self._own_text_colour()
             save_config(self.cfg)
             self.update()
 

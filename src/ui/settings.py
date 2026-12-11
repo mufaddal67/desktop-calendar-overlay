@@ -2,7 +2,7 @@
 import os
 import sys
 
-from PyQt6.QtCore import Qt, QDate
+from PyQt6.QtCore import Qt, QDate, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout,
                              QHBoxLayout, QFormLayout, QGroupBox, QLabel,
@@ -30,6 +30,8 @@ def _text_color(bg):
 class ColorSwatch(QPushButton):
     """Colour button. Click opens the spectrum, right-click uses the dropper."""
 
+    changed = pyqtSignal(str)
+
     def __init__(self, color="#ffffff", parent=None):
         super().__init__(parent)
         self.color = QColor(color).name() if QColor(color).isValid() else "#ffffff"
@@ -55,11 +57,13 @@ class ColorSwatch(QPushButton):
         c = QColorDialog.getColor(QColor(self.color), self, "Choose a colour")
         if c.isValid():
             self._set(c.name())
+            self.changed.emit(self.color)
 
     def _from_screen(self):
         dlg = ScreenEyedropper(self)
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.color:
             self._set(dlg.color.name())
+            self.changed.emit(self.color)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.RightButton:
@@ -257,6 +261,12 @@ class SettingsWindow(QDialog):
         text = _section("Text")
         row, self.sw_text = _color_row(self.cfg.get("text_color", "#1c1a17"))
         text.form.addRow("Text colour", row)
+        self.cb_auto_text = QCheckBox("Read the text colour from the wallpaper")
+        self.cb_auto_text.setChecked(bool(self.cfg.get("auto_text", True)))
+        self.cb_auto_text.toggled.connect(self._auto_text_state)
+        text.form.addRow(self.cb_auto_text)
+        self.sw_text.changed.connect(self._text_picked)
+        self._auto_text_state(self.cb_auto_text.isChecked())
         self.cb_font = QComboBox()
         for f in self.cfg.get("fonts", ["Segoe UI"]):
             self.cb_font.addItem(f)
@@ -266,8 +276,9 @@ class SettingsWindow(QDialog):
         self.spin_scale.setSingleStep(0.05)
         self.spin_scale.setDecimals(2)
         text.form.addRow("Font size", self.spin_scale)
-        text.form.addRow("", _heading("Dark text is best on a light wallpaper. "
-                                      "Pick a light colour for a dark one."))
+        text.form.addRow("", _heading("On: light text on a dark wallpaper and dark "
+                                      "text on a light one. Picking a colour "
+                                      "here turns this off."))
         v.addWidget(text)
 
         accent = _section("Accent")
@@ -426,6 +437,14 @@ class SettingsWindow(QDialog):
         lay.addWidget(val)
         return row, slider, val
 
+    def _auto_text_state(self, on):
+        """Automatic: the wallpaper decides. Off: the swatch decides."""
+        self.sw_text.setEnabled(not on)
+
+    def _text_picked(self, color):
+        if self.cb_auto_text.isChecked():
+            self.cb_auto_text.setChecked(False)
+
     def _panel_state(self):
         on = self.cb_panel.isChecked()
         if on and self.sl_opacity.value() == 0:
@@ -459,6 +478,8 @@ class SettingsWindow(QDialog):
         self.sw_start._set(c.get("gradient_start", "#f3efe6"))
         self.sw_end._set(c.get("gradient_end", "#e3dccb"))
         self.sw_text._set(c.get("text_color", "#1c1a17"))
+        self.cb_auto_text.setChecked(bool(c.get("auto_text", True)))
+        self._auto_text_state(self.cb_auto_text.isChecked())
         self.sw_accent._set(c.get("accent", DEFAULT_ACCENT))
         self.ed_palette.setText(", ".join(c.get("task_colors", [])))
         self._panel_state()
@@ -617,6 +638,7 @@ class SettingsWindow(QDialog):
         c["gradient_start"] = self.sw_start.color
         c["gradient_end"] = self.sw_end.color
         c["text_color"] = self.sw_text.color
+        c["auto_text"] = self.cb_auto_text.isChecked()
         c["accent"] = self.sw_accent.color
         palette = [p.strip() for p in self.ed_palette.text().split(",") if p.strip()]
         if palette:

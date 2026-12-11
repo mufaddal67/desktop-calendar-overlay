@@ -75,11 +75,16 @@ def main():
     a_drop2.triggered.connect(lambda: ov.pick_from_screen("gradient_end", "Pick gradient end"))
     a_drop3 = QAction("Pick accent from screen")
     a_drop3.triggered.connect(lambda: ov.pick_from_screen("accent", "Pick accent"))
+    act_auto_text = QAction("Text colour from wallpaper")
+    act_auto_text.setCheckable(True)
+    act_auto_text.setChecked(bool(cfg.get("auto_text", True)))
+    act_auto_text.triggered.connect(lambda checked: _set_auto_text(ov, checked))
     a_text = QAction("Text colour...")
     a_text.triggered.connect(lambda: ov.pick_color("text_color", "Text colour"))
     a_drop4 = QAction("Pick text colour from screen")
     a_drop4.triggered.connect(
         lambda: ov.pick_from_screen("text_color", "Pick text colour"))
+    act_color.addAction(act_auto_text)
     for a in (a_start, a_end, a_accent, a_text):
         act_color.addAction(a)
     act_color.addSeparator()
@@ -213,6 +218,16 @@ def _set_clock(ov, use_24h):
 def _set_desktop_only(ov, on):
     ov.cfg["desktop_only"] = on
     save_config(ov.cfg)
+    ov.update()
+
+
+def _set_auto_text(ov, on):
+    ov.cfg["auto_text"] = on
+    if not on:
+        ov.cfg.pop("_auto_ink", None)
+    save_config(ov.cfg)
+    if hasattr(ov, "_sample_ink"):
+        ov._sample_ink()
     ov.update()
 
 
