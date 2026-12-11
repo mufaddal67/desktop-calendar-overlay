@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Desktop Calendar</title>
+  <meta name="description" content="Privacy policy for Desktop Calendar." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-mesh" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <nav class="navbar scrolled">
+    <div class="nav-inner">
+      <a href="index.html" class="logo">
+        <span class="logo-icon">📅</span>
+        <span class="logo-text">Desktop Calendar</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html#features">Features</a>
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#download">Download</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener" class="nav-gh">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="privacy-page">
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated: December 11, 2026</p>
+
+    <h2>Overview</h2>
+    <p>
+      Desktop Calendar is a free, open-source desktop application. It runs entirely on your computer.
+      We do not operate any servers, collect any personal data, or track your usage.
+    </p>
+
+    <h2>What data the app reads</h2>
+    <p>
+      If you choose to connect a calendar, the app reads calendar events from the services you authorize:
+    </p>
+    <ul>
+      <li><strong>Google Calendar:</strong> With your permission, the app reads your calendar events using the Google Calendar API. It only requests read-only access. It never modifies, creates, or deletes your events.</li>
+      <li><strong>Outlook / iCal feeds:</strong> The app fetches events from calendar URLs you provide.</li>
+      <li><strong>Local .ics files:</strong> The app reads calendar files stored on your computer.</li>
+    </ul>
+
+    <h2>Where your data is stored</h2>
+    <p>
+      All calendar data and settings are stored locally on your computer in a JSON file
+      (<code>~/.desktop_calendar.json</code>). No data is sent to any external server operated by us.
+    </p>
+
+    <h2>Google sign-in</h2>
+    <p>
+      When you sign in with Google, the app uses Google's OAuth 2.0 flow. Your Google password is never seen by the app.
+      The app receives an access token that allows it to read your calendar events. This token is stored locally on your computer.
+      You can revoke access at any time through your Google Account settings.
+    </p>
+
+    <h2>Third-party services</h2>
+    <p>
+      The app connects directly to Google Calendar, Outlook, or iCal servers using standard APIs.
+      Your interactions with those services are governed by their own privacy policies.
+    </p>
+
+    <h2>No tracking or analytics</h2>
+    <p>
+      Desktop Calendar does not include any analytics, telemetry, or tracking. We do not know who uses the app or how.
+    </p>
+
+    <h2>Open source</h2>
+    <p>
+      The full source code is available on
+      <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">GitHub</a>.
+      You can inspect exactly what the app does.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      For questions about this privacy policy, open an issue on the
+      <a href="https://github.com/mufaddal67/desktop-calendar-overlay/issues" target="_blank" rel="noopener">GitHub repository</a>.
+    </p>
+
+    <p style="margin-top: 40px;">
+      <a href="index.html">← Back to home</a>
+    </p>
+  </main>
+</body>
+</html>

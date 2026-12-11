@@ -1,0 +1,23 @@
+#!/bin/bash
+# Build the Desktop Calendar macOS .app bundle.
+# Run this on a Mac with Python 3 and the project cloned.
+set -e
+
+cd "$(dirname "$0")"
+
+echo "Installing build dependencies..."
+python3 -m pip install --upgrade pip
+python3 -m pip install -r mac/requirements-mac.txt
+python3 -m pip install pyinstaller
+
+echo "Building .app bundle..."
+python3 -m PyInstaller \
+  --noconfirm \
+  --windowed \
+  --name "DesktopCalendar" \
+  --paths src \
+  mac/main.py
+
+echo ""
+echo "Build complete. The app is in dist/DesktopCalendar.app"
+echo "To distribute, zip the .app and upload to GitHub Releases."
