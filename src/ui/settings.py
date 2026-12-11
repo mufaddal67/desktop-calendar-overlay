@@ -420,6 +420,11 @@ class SettingsWindow(QDialog):
                 self.lbl_google.setText("Google is connected on this computer. "
                                         "Press the button to add more calendars "
                                         "or to sign out.")
+            elif ga.uses_app_key():
+                self.btn_google.setText("Sign in with Google...")
+                self.lbl_google.setText("Not connected. Press the button, choose "
+                                        "your account in the browser and press "
+                                        "Allow. That is all.")
             else:
                 self.btn_google.setText("Finish Google sign-in...")
                 self.lbl_google.setText("The key file is saved. Sign in once to "

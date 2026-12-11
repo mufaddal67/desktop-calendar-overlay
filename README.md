@@ -87,8 +87,8 @@ Click a day on the calendar. A wide window opens for that day:
 Add any number of calendars in `Settings... > Calendars`. Each calendar has a
 name, a type and a colour:
 
-- **Google Calendar**: press `Sign in with Google...` and tick the calendars.
-  You can also type a calendar ID by hand.
+- **Google Calendar**: press `Sign in with Google...`, approve in the browser
+  and tick the calendars. You can also type a calendar ID by hand.
 - **iCal / Outlook**: use an `.ics` link or a local `.ics` file.
 
 All calendars show together. If the same event (same day, same time, same
@@ -108,20 +108,55 @@ are removed on the next sync. `Remove duplicates now` cleans the current store.
 
 ## Sign in to Google Calendar
 
-No calendar file to download. Open `Settings... > Calendars` and press
-`Sign in with Google...`. The window walks you through it:
+No calendar file to download and no setting up. Open `Settings... > Calendars`
+and press `Sign in with Google...`:
 
-1. Press `Open the Google Cloud page`. Make a project, enable the Google
-   Calendar API, then create an OAuth client of type `Desktop app`.
-2. Download the JSON file and choose it in the window (or drop it on the
-   window). The app keeps a copy at `~/.desktop_calendar_credentials.json`.
-3. Press `Sign in with Google`. Your browser opens once; approve the access.
-4. Tick the calendars you want and press `Add selected`. They sync every 15
-   minutes from then on.
+1. Your browser opens. Choose your Google account.
+2. Press `Allow`. The window says that the app reads your events and cannot
+   change them.
+3. Come back to the app. It lists your calendars. Tick the ones you want and
+   press `Add selected`. They sync every 15 minutes from now on.
 
 The sign-in is saved at `~/.desktop_calendar_token.json`, so you do it once.
 `Sign out` in the same window removes it. Without a Google sign-in, iCal links
 and files still work.
+
+If the browser says `Google hasn't verified this app`, press `Advanced`, then
+`Go to Desktop Calendar (unsafe)`. This warning is normal for a small app that
+friends test.
+
+## For the owner: put the Google key in the app
+
+The one press sign-in works when the app carries its own Google key. Without
+that key, the app shows the longer key-file steps instead.
+
+1. Open https://console.cloud.google.com/apis/credentials and make a project.
+2. Enable `Google Calendar API` in `APIs and services > Library`.
+3. In `OAuth consent screen`, choose `External`. Add your own email as a test
+   user. Fill the app name and your email. Add the scope
+   `.../auth/calendar.readonly`.
+4. In `Credentials`, press `Create credentials > OAuth client ID`, type
+   `Desktop app`, then copy the client ID and the client secret.
+5. Paste both into `src/integrations/google_client.py`:
+
+   ```python
+   CLIENT_ID = "1234-abcd.apps.googleusercontent.com"
+   CLIENT_SECRET = "GOCSPX-..."
+   ```
+
+6. Push the change. Every user who downloads the ZIP then signs in with one
+   press.
+
+Two things to know:
+
+- The secret of a desktop app is not a real secret. Google's own guide says
+  installed apps cannot keep secrets, so the value is public by design. Never
+  use this client for a web server.
+- While the consent screen is in `Testing`, only the test users you added can
+  sign in, and the sign-in dies after 7 days. Press `Publish app` to move to
+  `In production`. Then any Google user can sign in, up to 100 users, and the
+  sign-in stays. The 100 user cap and the warning screen go away only after
+  Google verifies the app.
 
 ## Simulate the macOS run
 

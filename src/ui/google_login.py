@@ -81,6 +81,13 @@ class GoogleLoginDialog(QDialog):
         else:
             self._calendars_page()
 
+    def _one_press(self):
+        """True when the app ships the Google key, so the user only approves."""
+        try:
+            return ga.uses_app_key()
+        except Exception:
+            return False
+
     # ---------- state 1: key file ----------
     def _setup_page(self):
         page, lay = self._page()
@@ -126,7 +133,11 @@ class GoogleLoginDialog(QDialog):
 
         hint = QLabel("You can also drop the file on this window. "
                       "If Google asks for the consent screen, choose External "
-                      "and add your own email as a test user.")
+                      "and add your own email as a test user.\n\n"
+                      "The app owner can remove this step for everyone: put the "
+                      "client ID and secret in "
+                      "src/integrations/google_client.py once, then every user "
+                      "only presses Sign in with Google.")
         hint.setObjectName("Hint")
         hint.setWordWrap(True)
         lay.addWidget(hint)
@@ -159,9 +170,15 @@ class GoogleLoginDialog(QDialog):
     # ---------- state 2: sign in ----------
     def _signin_page(self):
         page, lay = self._page()
-        self._header(lay, "Sign in with Google",
-                     "Your browser opens for one approval. After that the app "
-                     "reads your calendars by itself, like any other app.")
+        if self._one_press():
+            self._header(lay, "Connect your Google Calendar",
+                         "Press the button below. Your browser opens. Choose your "
+                         "Google account and press Allow. The calendar then fills "
+                         "by itself.")
+        else:
+            self._header(lay, "Sign in with Google",
+                         "Your browser opens for one approval. After that the app "
+                         "reads your calendars by itself, like any other app.")
         note = QFrame()
         note.setStyleSheet("QFrame{background:#161a24;border:1px solid #232a38;"
                            "border-radius:12px;}")
@@ -169,9 +186,10 @@ class GoogleLoginDialog(QDialog):
         nv.setContentsMargins(16, 14, 16, 14)
         nv.setSpacing(6)
         for line in ("The app reads your events. It cannot change or delete them.",
-                     "The approval screen says \"Google hasn't verified this app\". "
-                     "Press Advanced, then Go to the app.",
-                     "The sign-in is saved on this computer only."):
+                     "The approval screen may say \"Google hasn't verified this "
+                     "app\". Press Advanced, then Go to the app (unsafe).",
+                     "The sign-in is saved on this computer only. You can sign "
+                     "out here at any time."):
             item = QLabel("-   " + line)
             item.setWordWrap(True)
             nv.addWidget(item)
@@ -184,14 +202,15 @@ class GoogleLoginDialog(QDialog):
         lay.addStretch(1)
 
         row = QHBoxLayout()
-        change = QPushButton("Use another key file...")
-        change.clicked.connect(self._choose_file)
         cancel = QPushButton("Cancel")
         cancel.clicked.connect(self.reject)
         self.btn_sign = QPushButton("Sign in with Google")
         self.btn_sign.setObjectName("Primary")
         self.btn_sign.clicked.connect(self._start_sign_in)
-        row.addWidget(change)
+        if not self._one_press():
+            change = QPushButton("Use another key file...")
+            change.clicked.connect(self._choose_file)
+            row.addWidget(change)
         row.addStretch(1)
         row.addWidget(cancel)
         row.addWidget(self.btn_sign)

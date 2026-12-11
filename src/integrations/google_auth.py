@@ -7,6 +7,8 @@ import json
 import os
 import shutil
 
+from . import google_client
+
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 HOME = os.path.expanduser("~")
 TOKEN_PATH = os.path.join(HOME, ".desktop_calendar_token.json")
@@ -36,8 +38,30 @@ def client_file():
     return None
 
 
+def client_config():
+    """The app's own key when it has one, else a key file on this computer."""
+    cfg = google_client.config()
+    if cfg:
+        return cfg
+    path = client_file()
+    if not path:
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return None
+    return data if ("installed" in data or "web" in data) else None
+
+
 def has_client():
-    return client_file() is not None
+    """True when the user can sign in without making a key file."""
+    return client_config() is not None
+
+
+def uses_app_key():
+    """True when the key ships with the app, so there is nothing to set up."""
+    return google_client.is_configured()
 
 
 def save_client_file(path):
@@ -88,10 +112,11 @@ def load_credentials():
 def sign_in():
     """Open the browser, let the user approve, and save the token."""
     from google_auth_oauthlib.flow import InstalledAppFlow
-    path = client_file()
-    if not path:
-        raise RuntimeError("No Google key file (credentials.json) found.")
-    flow = InstalledAppFlow.from_client_secrets_file(path, SCOPES)
+    cfg = client_config()
+    if not cfg:
+        raise RuntimeError("Google sign-in is not set up yet. The app needs its "
+                           "Google key, or a key file (credentials.json).")
+    flow = InstalledAppFlow.from_client_config(cfg, SCOPES)
     creds = flow.run_local_server(
         port=0,
         open_browser=True,
