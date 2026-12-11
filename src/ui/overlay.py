@@ -41,10 +41,40 @@ def _alpha(color, a):
     return c
 
 
+def _auto_light(cfg):
+    """True when the text is light because the wallpaper is dark."""
+    if not cfg.get("auto_text", True):
+        return False
+    try:
+        panel_on = (bool(cfg.get("gradient_enabled", False)) and
+                    float(cfg.get("opacity", 0.0)) > 0.01)
+    except Exception:
+        panel_on = False
+    ink = QColor(cfg.get("_auto_ink") or "")
+    if not ink.isValid():
+        return False
+    lum = 0.299 * ink.red() + 0.587 * ink.green() + 0.114 * ink.blue()
+    return not panel_on and lum > 140
+
+
+def _brighten(color):
+    """Lift a colour for a dark wallpaper. Hue and alpha stay the same."""
+    h, s, l, a = color.getHslF()
+    if h < 0:
+        h = 0.0
+    return QColor.fromHslF(h, min(1.0, max(s, 0.58)), min(0.88, max(l, 0.68)), a)
+
+
 def _accent(cfg):
-    """The accent colour from settings, or the default terracotta."""
+    """The accent from settings, or the default terracotta.
+
+    On a dark wallpaper it gets brighter so it stays readable, but it keeps
+    the hue the user picked.
+    """
     c = QColor(cfg.get("accent", "#c1442e"))
-    return c if c.isValid() else QColor("#c1442e")
+    if not c.isValid():
+        c = QColor("#c1442e")
+    return _brighten(c) if _auto_light(cfg) else c
 
 
 def _ink(cfg, a=255):
