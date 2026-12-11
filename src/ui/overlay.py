@@ -458,6 +458,7 @@ class Overlay(QWidget):
                 QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self.setWindowOpacity(1.0)
             self.showNormal()
             self._detach_desktop()
             self.resize(*(900, 560) if self.cfg.get("view", "month") == "week"
@@ -540,11 +541,24 @@ class Overlay(QWidget):
     def set_edit_mode(self, on):
         self.edit_mode = on
         if self.layout_mode == "fullwall":
-            # Full wall always takes clicks, so a day can be opened there.
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             if on:
+                # Editable: the calendar takes clicks, so a day can be opened.
+                self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                                  False)
+                self.setWindowOpacity(1.0)
                 self.raise_()
                 self.activateWindow()
+            else:
+                # View only: let clicks reach the desktop icons behind it, and
+                # make it a little more see-through so they show.
+                self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                                  True)
+                self.setWindowOpacity(0.6)
+        else:
+            # Corner and tray modes always take clicks.
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                              False)
+            self.setWindowOpacity(1.0)
         self.update()
 
     def showEvent(self, event):
@@ -574,6 +588,8 @@ class Overlay(QWidget):
         self.showFullScreen()
         self.setGeometry(self._screen().geometry())
         self._drop_to_bottom()
+        # Keep the view-only look when the calendar opens in that state.
+        self.set_edit_mode(self.edit_mode)
 
     def _keep_on_desktop(self):
         """Full wall: use the wallpaper layer. Corner: stay at the bottom."""

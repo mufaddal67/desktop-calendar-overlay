@@ -3,6 +3,13 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.3
+
+- Toggle edit mode from the tray now also changes the look: when it is off
+  (view only) the calendar becomes a little see-through and lets clicks reach
+  the desktop icons behind it. When it is on, the calendar takes clicks and
+  shows at full strength.
+
 ## 1.2.2
 
 - The icon tick box now works the only way Windows allows. A normal window
