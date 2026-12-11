@@ -370,6 +370,10 @@ class Overlay(QWidget):
 
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
+        if mode != "fullwall" and self._on_desktop:
+            # Leaving the wallpaper layer: take the window off it first, or the
+            # shell keeps it hidden as a child of the desktop.
+            self._detach_desktop()
         if mode == "fullwall":
             self.showFullScreen()
             clickable = bool(self.cfg.get("fullwall_clickable", False))
@@ -378,6 +382,7 @@ class Overlay(QWidget):
             QTimer.singleShot(0, self._attach_desktop)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self.showNormal()
             self.resize(500, 560)
             if self._window_offset:
                 self.move(self._window_offset[0], self._window_offset[1])
@@ -395,12 +400,30 @@ class Overlay(QWidget):
             self.hide()
 
     def _attach_desktop(self):
-        """Put the full-wall overlay on the wallpaper layer."""
+        """Put the full-wall overlay on the wallpaper layer. Safe to repeat."""
         if self.layout_mode != "fullwall":
             return
         self._on_desktop = bool(_parent_fullwall(self))
+        if self._on_desktop:
+            # As a child of the desktop the size must be set again.
+            geo = self._screen().geometry()
+            self.setGeometry(geo)
+            self.show()
+
+    def _detach_desktop(self):
+        """Put the window back as a normal window above the desktop."""
+        self._on_desktop = False
+        if sys.platform != "win32":
+            return
+        try:
+            from win.desktop_parent import detach_from_desktop
+            detach_from_desktop(int(self.winId()))
+        except Exception:
+            pass
 
     def set_layout(self, mode):
+        if mode == self.layout_mode:
+            return
         self.layout_mode = mode
         self.cfg["layout"] = mode
         save_config(self.cfg)
@@ -416,9 +439,9 @@ class Overlay(QWidget):
         self._sync_timer.start(max(1, int(self.cfg.get("sync_interval_minutes", 15))) * 60 * 1000)
         if self.layout_mode in ("fullwall", "corner"):
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-            self.showNormal()
             self._apply_layout()
         elif self.layout_mode == "tray":
+            self._detach_desktop()
             self.hide()
         if self.layout_mode == "corner":
             self._drop_to_bottom()
@@ -475,14 +498,15 @@ class Overlay(QWidget):
                 # Always keep it at the bottom. Being at the bottom does not
                 # stop clicks; it only stops the widget covering other apps.
                 keep_at_bottom(int(self.winId()))
-            elif self.layout_mode == "fullwall" and not self._on_desktop:
-                # The shell refused the desktop layer: hide while an app is in front.
-                if desktop_is_foreground():
-                    if not self.isVisible():
-                        self.showFullScreen()
-                        QTimer.singleShot(0, self._attach_desktop)
-                elif self.isVisible():
-                    self.hide()
+            elif self.layout_mode == "fullwall":
+                if self._on_desktop:
+                    return
+                # The shell refused the wallpaper layer. Try again, and keep the
+                # window visible at the bottom either way. Hiding it here made
+                # the calendar vanish when the layout was switched.
+                self._attach_desktop()
+                if not self._on_desktop:
+                    keep_at_bottom(int(self.winId()))
 
     def _tick(self):
         self.now = datetime.datetime.now()

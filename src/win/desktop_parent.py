@@ -13,6 +13,8 @@ SetWindowPos = user32.SetWindowPos
 GetDesktopWindow = user32.GetDesktopWindow
 GetForegroundWindow = user32.GetForegroundWindow
 GetClassNameW = user32.GetClassNameW
+GetParent = user32.GetParent
+IsWindow = user32.IsWindow
 
 SMTO_NORMAL = 0x0000
 HWND_BOTTOM = 1
@@ -51,19 +53,30 @@ SendMessageTimeout.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
                                ctypes.POINTER(ctypes.c_size_t)]
 SendMessageTimeout.restype = wintypes.LPARAM
 GetForegroundWindow.restype = wintypes.HWND
+GetParent.argtypes = [wintypes.HWND]
+GetParent.restype = wintypes.HWND
+IsWindow.argtypes = [wintypes.HWND]
+IsWindow.restype = wintypes.BOOL
 GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 GetClassNameW.restype = ctypes.c_int
 user32.EnumWindows.argtypes = [EnumWindowsProc, wintypes.LPARAM]
 
 DESKTOP_CLASSES = ("progman", "workerw", "shell_traywnd")
 
+# Keep the WorkerW we already use. Asking the shell again spawns more of them,
+# and a window moved into a new one can end up behind the wallpaper (invisible).
+_worker_cache = None
 
-def find_workerw():
+
+def find_workerw(refresh=False):
     """Return the WorkerW window that sits behind the desktop icons."""
+    global _worker_cache
+    if not refresh and _worker_cache and IsWindow(_worker_cache):
+        return _worker_cache
     progman = FindWindow("Progman", None)
     if not progman:
         return None
-    # Ask the shell to spawn a WorkerW behind the icons.
+    # Ask the shell to spawn a WorkerW behind the icons (once).
     res = ctypes.c_size_t()
     for wparam, lparam in ((0x0D, 0), (0x0D, 1)):
         SendMessageTimeout(progman, 0x052C, wparam, lparam, SMTO_NORMAL,
@@ -82,28 +95,59 @@ def find_workerw():
 
     user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
     if target:
-        return target[0]
-    if holder:
-        return holder[0]
-    return None
+        _worker_cache = wintypes.HWND(target[0])
+    elif holder:
+        _worker_cache = wintypes.HWND(holder[0])
+    else:
+        _worker_cache = None
+    return _worker_cache
+
+
+def is_on_desktop(hwnd):
+    """True when the window is already a child of the desktop layer."""
+    if not hwnd:
+        return False
+    workerw = find_workerw()
+    if not workerw:
+        return False
+    return GetParent(wintypes.HWND(hwnd)) == workerw
 
 
 def parent_to_desktop(hwnd):
     """Parent the window to the desktop layer. True when fully on the desktop."""
     workerw = find_workerw()
     if workerw:
-        # A popup window only becomes a real child when WS_CHILD is set.
         h = wintypes.HWND(hwnd)
-        style = GetWindowLongPtr(h, GWL_STYLE)
-        SetWindowLongPtr(h, GWL_STYLE,
-                         (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE)
-        SetParent(h, workerw)
+        if GetParent(h) != workerw:
+            # A popup window only becomes a real child when WS_CHILD is set.
+            style = GetWindowLongPtr(h, GWL_STYLE)
+            SetWindowLongPtr(h, GWL_STYLE,
+                             (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE)
+            SetParent(h, workerw)
         SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
         return True
     # Fallback: the window still floats, keep it at the very bottom.
     keep_at_bottom(hwnd)
     return False
+
+
+def detach_from_desktop(hwnd):
+    """Take the window off the desktop layer, so it can be a normal window."""
+    if not hwnd:
+        return False
+    h = wintypes.HWND(hwnd)
+    parent = GetParent(h)
+    if not parent:
+        return False
+    workerw = find_workerw()
+    progman = FindWindow("Progman", None)
+    if parent not in (workerw, progman):
+        return False
+    SetParent(h, None)
+    style = GetWindowLongPtr(h, GWL_STYLE)
+    SetWindowLongPtr(h, GWL_STYLE, (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE)
+    return True
 
 
 def keep_at_bottom(hwnd):

@@ -11,6 +11,19 @@
     mac: 'DesktopCalendar-macOS.zip'
   };
 
+  /* ---------- Live version ----------
+     Shows the tag of the newest release, so the number stays right. */
+  var versionEl = document.querySelector('[data-version]');
+  if (versionEl && window.fetch) {
+    fetch('https://api.github.com/repos/mufaddal67/desktop-calendar-overlay/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.tag_name) return;
+        versionEl.textContent = String(data.tag_name).replace(/^v/i, '');
+      })
+      .catch(function () {});
+  }
+
   /* ---------- OS detection ---------- */
   function detectOS() {
     var ua = navigator.userAgent || '';

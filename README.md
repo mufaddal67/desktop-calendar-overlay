@@ -164,6 +164,30 @@ Two things to know:
   sign-in stays. The 100 user cap and the warning screen go away only after
   Google verifies the app.
 
+## Make a release
+
+1. Change the version in `src/version.py`, for example to `1.1.0`.
+2. Commit and push the change.
+3. Push a tag with the same number:
+
+   ```bash
+   git tag v1.1.0
+   git push origin v1.1.0
+   ```
+
+GitHub Actions builds both apps and publishes the release by itself. You upload
+nothing by hand. The release holds three files:
+
+- `DesktopCalendar-Windows.exe` - the app, ready to run.
+- `DesktopCalendar-Windows.zip` - the same exe in a zip, if a browser blocks exe files.
+- `DesktopCalendar-macOS.zip` - the Mac app bundle.
+
+Watch the run under `Actions` on GitHub. The built files also appear there as
+artifacts, if you want to test one before the release is ready.
+
+To build on your own computer instead: `build_windows.bat` on Windows,
+`build_mac.sh` on a Mac.
+
 ## Simulate the macOS run
 
 `python tools/simulate_mac.py` fakes PyObjC, runs the macOS desktop code path,

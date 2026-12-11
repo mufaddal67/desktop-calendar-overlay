@@ -1,10 +1,13 @@
-name: Build
+name: Build and release
 
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -21,11 +24,15 @@ jobs:
           pip install pyinstaller
       - name: Build Windows exe
         run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version src/main.py
+      - name: Zip the exe
+        run: Compress-Archive -Path dist/DesktopCalendar-Windows.exe -DestinationPath dist/DesktopCalendar-Windows.zip
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: DesktopCalendar-Windows
-          path: dist/DesktopCalendar-Windows.exe
+          path: |
+            dist/DesktopCalendar-Windows.exe
+            dist/DesktopCalendar-Windows.zip
 
   build-macos:
     runs-on: macos-latest
@@ -48,3 +55,27 @@ jobs:
         with:
           name: DesktopCalendar-macOS
           path: dist/DesktopCalendar-macOS.zip
+
+  # Runs only for a tag (for example v1.1.0). It publishes the release and
+  # attaches every file, so there is nothing to upload by hand.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the built files
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Show what will be attached
+        run: find dist -type f
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Desktop Calendar ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/DesktopCalendar-Windows/DesktopCalendar-Windows.exe
+            dist/DesktopCalendar-Windows/DesktopCalendar-Windows.zip
+            dist/DesktopCalendar-macOS/DesktopCalendar-macOS.zip
