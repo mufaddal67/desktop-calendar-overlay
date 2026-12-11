@@ -69,12 +69,14 @@ jobs:
           path: dist
       - name: Show what will be attached
         run: find dist -type f
+      - name: Write the release notes
+        run: python scripts/release_notes.py ${{ github.ref_name }} > release-notes.md
       - name: Publish the release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: Desktop Calendar ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: release-notes.md
           files: |
             dist/DesktopCalendar-Windows/DesktopCalendar-Windows.exe
             dist/DesktopCalendar-Windows/DesktopCalendar-Windows.zip

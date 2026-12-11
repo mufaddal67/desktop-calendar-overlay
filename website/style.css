@@ -903,10 +903,11 @@ h1 em, .h2 em {
   overflow: hidden;
   box-shadow: 0 24px 48px -34px rgba(23, 22, 15, .55), 0 1px 0 #fff inset;
 }
-.set-tabs { display: flex; gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--line-soft); font-size: .68rem; color: var(--muted-2); }
-.set-tabs .on { color: var(--ink); position: relative; font-weight: 500; }
-.set-tabs .on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -12px; height: 2px; background: var(--accent); }
-.set-body { padding: 16px; }
+.set-wrap { display: grid; grid-template-columns: 96px 1fr; }
+.set-nav { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 14px 10px; border-right: 1px solid var(--line-soft); font-size: .6rem; color: var(--muted-2); }
+.set-nav span { padding: 4px 9px; border-radius: 99px; white-space: nowrap; }
+.set-nav .on { background: var(--ink); color: #f3efe6; }
+.set-body { padding: 14px 16px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
 .set-row label { font-size: .78rem; color: var(--ink-2); }
 .grad-pick { display: inline-flex; gap: 5px; }
