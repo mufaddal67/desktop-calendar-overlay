@@ -1,6 +1,10 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.2": [
+        "The icon tick box now puts the calendar on the wallpaper, so your "
+        "desktop icons stay in front of it.",
+    ],
     "1.2.1": [
         "A new tick box in Settings, Placement: keep the desktop icons in "
         "front of the calendar in full wall.",

@@ -3,6 +3,15 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.2
+
+- The icon tick box now works the only way Windows allows. A normal window
+  cannot go under the desktop icons, because Windows pins its own desktop
+  windows at the very bottom. The calendar moves into the wallpaper layer
+  instead: it draws on the wallpaper, and your icons stay in front of it.
+- If a click on a day does nothing in that mode, Windows is sending the click
+  to the icon layer first. Untick the box and the calendar takes clicks again.
+
 ## 1.2.1
 
 - A new tick box in Settings, Placement: `Keep The Desktop Icons In Front Of

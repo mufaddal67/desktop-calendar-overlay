@@ -418,15 +418,26 @@ class Overlay(QWidget):
         self._settle_layer()
 
     def _settle_layer(self):
-        """Send the window behind other apps, and below the icons if asked."""
+        """Send the window behind other apps, and below the icons if asked.
+
+        A normal window cannot go under the desktop icons: Windows pins its
+        shell windows at the very bottom. The only place below the icons is
+        the wallpaper layer itself, so the window becomes a child of that
+        WorkerW window. It draws over the wallpaper and under the icons.
+        """
         try:
-            from win.desktop_parent import keep_at_bottom, keep_below_icons
+            from win.desktop_parent import (detach_from_desktop,
+                                            is_on_desktop_layer,
+                                            keep_at_bottom, parent_to_desktop)
         except Exception:
             return
         hwnd = int(self.winId())
         if self.layout_mode == "fullwall" and self.cfg.get("keep_icons_on_top"):
-            if keep_below_icons(hwnd):
-                return
+            if not is_on_desktop_layer(hwnd):
+                parent_to_desktop(hwnd)
+            return
+        if is_on_desktop_layer(hwnd):
+            detach_from_desktop(hwnd)
         keep_at_bottom(hwnd)
 
     def _apply_layout(self, initial=False):
