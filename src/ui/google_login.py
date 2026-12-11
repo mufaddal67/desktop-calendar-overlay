@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
                              QPushButton, QListWidget, QListWidgetItem,
                              QFileDialog, QMessageBox, QWidget, QFrame)
 
-from ui.theme import settings_qss, apply_dark_title_bar
+from ui.theme import settings_qss, apply_dark_title_bar, ink_for
 from integrations import google_auth as ga
 
 CLOUD_URL = "https://console.cloud.google.com/apis/credentials"
@@ -72,7 +72,7 @@ STEPS = [
 class GoogleLoginDialog(QDialog):
     """Three states: set up the key file, sign in, pick calendars."""
 
-    def __init__(self, parent=None, accent="#7aa2f7"):
+    def __init__(self, parent=None, accent="#c1442e"):
         super().__init__(parent)
         self.accent = accent
         self.selected_calendars = []
@@ -143,7 +143,7 @@ class GoogleLoginDialog(QDialog):
                      "once, in about two minutes, and the app keeps a copy.")
 
         card = QFrame()
-        card.setStyleSheet("QFrame{background:#161a24;border:1px solid #232a38;"
+        card.setStyleSheet("QFrame{background:#faf6ec;border:1px solid rgba(23,22,15,0.13);"
                            "border-radius:12px;}")
         cv = QVBoxLayout(card)
         cv.setContentsMargins(16, 14, 16, 14)
@@ -154,7 +154,7 @@ class GoogleLoginDialog(QDialog):
             num = QLabel(str(i))
             num.setFixedSize(20, 20)
             num.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            num.setStyleSheet(f"background:{self.accent}; color:#10131b;"
+            num.setStyleSheet(f"background:{self.accent}; color:{ink_for(self.accent)};"
                               "border-radius:10px; font-size:10px; font-weight:700;")
             txt = QLabel(step)
             txt.setWordWrap(True)
@@ -227,7 +227,7 @@ class GoogleLoginDialog(QDialog):
                          "Your browser opens for one approval. After that the app "
                          "reads your calendars by itself, like any other app.")
         note = QFrame()
-        note.setStyleSheet("QFrame{background:#161a24;border:1px solid #232a38;"
+        note.setStyleSheet("QFrame{background:#faf6ec;border:1px solid rgba(23,22,15,0.13);"
                            "border-radius:12px;}")
         nv = QVBoxLayout(note)
         nv.setContentsMargins(16, 14, 16, 14)

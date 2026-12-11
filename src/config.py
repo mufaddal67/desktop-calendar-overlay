@@ -4,6 +4,9 @@ import os
 
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar.json")
 
+# Bump this when the default look changes, so old configs pick it up once.
+LOOK_VERSION = 2
+
 DEFAULTS = {
     "layout": "corner",          # corner | fullwall | tray
     "font_family": "Segoe UI",
@@ -11,14 +14,15 @@ DEFAULTS = {
     "clock_draggable": True,
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout
-    "opacity": 0.72,             # background transparency (0..1)
+    "opacity": 0.0,              # paper panel strength (0 = fully transparent)
     "show_clock": True,
     "clock_24h": True,           # False -> 12-hour clock
     "show_on_desktop_only": True,
-    "accent": "#7aa2f7",
-    "gradient_enabled": True,
-    "gradient_start": "#232844",
-    "gradient_end": "#10121c",
+    "accent": "#c1442e",
+    "text_color": "#1c1a17",     # clock, dates and task text
+    "gradient_enabled": False,   # no panel until the user asks for one
+    "gradient_start": "#f3efe6",
+    "gradient_end": "#e3dccb",
     "edge_snap": True,
     "screen_index": 0,
     "fade_in": True,
@@ -28,12 +32,17 @@ DEFAULTS = {
     "sync_interval_minutes": 15,
     "dedupe_sync": True,          # remove duplicates from many calendars
     "calendars": [],             # [{name, type, value, color, enabled}]
-    "task_colors": ["#7aa2f7", "#9ece6a", "#e0af68", "#f7768e", "#bb9af7", "#7dcfff"],
+    "task_colors": ["#c1442e", "#b07d2b", "#3f5d4b", "#2f4858",
+                    "#8a5a44", "#7a6a58"],
     "ics_path": None,
     "ics_url": None,
-    "source_colors": {"google": "#7aa2f7", "ical": "#9ece6a", "outlook": "#0078d4"},
-    "fonts": ["Segoe UI", "Calibri", "Consolas", "Georgia", "Tahoma"],
+    "source_colors": {"google": "#c1442e", "ical": "#3f5d4b", "outlook": "#2f4858"},
+    "fonts": ["Segoe UI", "Georgia", "Calibri", "Tahoma", "Consolas"],
 }
+
+# The old look. Only these keys are reset once, so nothing else is lost.
+LOOK_KEYS = ("opacity", "gradient_enabled", "gradient_start", "gradient_end",
+             "accent", "text_color", "task_colors", "source_colors")
 
 
 def calendar_source(cal):
@@ -50,20 +59,33 @@ def _migrate_calendars(data):
     cals = []
     if data.get("ics_path"):
         cals.append({"name": "Local .ics file", "type": "ics",
-                     "value": data["ics_path"], "color": "#9ece6a",
+                     "value": data["ics_path"], "color": "#3f5d4b",
                      "enabled": True})
     if data.get("ics_url"):
         url = data["ics_url"]
         is_outlook = "outlook" in url.lower()
         cals.append({"name": "Outlook" if is_outlook else "iCal feed",
                      "type": "ics", "value": url,
-                     "color": "#0078d4" if is_outlook else "#9ece6a",
+                     "color": "#2f4858" if is_outlook else "#3f5d4b",
                      "enabled": True})
     if data.get("google_calendar_id"):
         cals.append({"name": "Google Calendar", "type": "google",
                      "value": data.get("google_calendar_id") or "primary",
-                     "color": "#7aa2f7", "enabled": True})
+                     "color": "#c1442e", "enabled": True})
     data["calendars"] = cals
+
+
+def _migrate_look(data):
+    """Move an old dark config to the transparent paper look, once."""
+    if int(data.get("look_version", 0) or 0) >= LOOK_VERSION:
+        return
+    # Keep a custom accent if the user picked one; only replace the old default.
+    old_accent = str(data.get("accent", "")).lower()
+    for key in LOOK_KEYS:
+        if key == "accent" and old_accent not in ("", "#7aa2f7"):
+            continue
+        data[key] = DEFAULTS[key]
+    data["look_version"] = LOOK_VERSION
 
 
 def load():
@@ -77,12 +99,16 @@ def load():
             merged["source_colors"] = {**DEFAULTS["source_colors"],
                                        **merged.get("source_colors", {})}
             _migrate_calendars(merged)
+            _migrate_look(merged)
             return merged
         except Exception:
             pass
-    return dict(DEFAULTS)
+    fresh = dict(DEFAULTS)
+    fresh["look_version"] = LOOK_VERSION
+    return fresh
 
 
 def save(cfg):
+    cfg.setdefault("look_version", LOOK_VERSION)
     with open(CONFIG_PATH, "w") as f:
         json.dump(cfg, f, indent=2)

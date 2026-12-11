@@ -10,13 +10,13 @@ QApplication.setHighDpiScaleFactorRoundingPolicy(
 
 from ui.overlay import Overlay
 from ui.settings import SettingsWindow
-from ui.theme import settings_qss
+from ui.theme import settings_qss, DEFAULT_ACCENT
 from ui.update_checker import UpdateCheckThread, open_release_page
 from config import load as load_config, save as save_config
 from version import __version__
 
 
-def _tray_icon(accent="#7aa2f7"):
+def _tray_icon(accent=DEFAULT_ACCENT):
     pm = QPixmap(64, 64)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -41,11 +41,11 @@ def main():
     cfg = load_config()
     ov = Overlay(desktop_mode=True)
 
-    tray = QSystemTrayIcon(_tray_icon(cfg.get("accent", "#7aa2f7")))
+    tray = QSystemTrayIcon(_tray_icon(cfg.get("accent", DEFAULT_ACCENT)))
     tray.setToolTip("Desktop Calendar")
     ov.status_callback = tray.setToolTip
     menu = QMenu()
-    menu.setStyleSheet(settings_qss(cfg.get("accent", "#7aa2f7")))
+    menu.setStyleSheet(settings_qss(cfg.get("accent", DEFAULT_ACCENT)))
     act_settings = QAction("Settings...")
     menu.addAction(act_settings)
     menu.addSeparator()
@@ -75,18 +75,23 @@ def main():
     a_drop2.triggered.connect(lambda: ov.pick_from_screen("gradient_end", "Pick gradient end"))
     a_drop3 = QAction("Pick accent from screen")
     a_drop3.triggered.connect(lambda: ov.pick_from_screen("accent", "Pick accent"))
-    for a in (a_start, a_end, a_accent):
+    a_text = QAction("Text colour...")
+    a_text.triggered.connect(lambda: ov.pick_color("text_color", "Text colour"))
+    a_drop4 = QAction("Pick text colour from screen")
+    a_drop4.triggered.connect(
+        lambda: ov.pick_from_screen("text_color", "Pick text colour"))
+    for a in (a_start, a_end, a_accent, a_text):
         act_color.addAction(a)
     act_color.addSeparator()
-    for a in (a_drop1, a_drop2, a_drop3):
+    for a in (a_drop1, a_drop2, a_drop3, a_drop4):
         act_color.addAction(a)
     act_clock = QAction("12-hour clock")
     act_clock.setCheckable(True)
     act_clock.setChecked(not cfg.get("clock_24h", True))
     act_clock.triggered.connect(lambda checked: _set_clock(ov, not checked))
-    act_grad = QAction("Show gradient background")
+    act_grad = QAction("Show paper panel background")
     act_grad.setCheckable(True)
-    act_grad.setChecked(cfg.get("gradient_enabled", True))
+    act_grad.setChecked(cfg.get("gradient_enabled", False))
     act_grad.triggered.connect(lambda checked: _set_gradient(ov, checked))
     act_screen = QAction("Move to next screen")
     act_screen.triggered.connect(ov.next_screen)
@@ -213,6 +218,9 @@ def _set_desktop_only(ov, on):
 
 def _set_gradient(ov, on):
     ov.cfg["gradient_enabled"] = on
+    if on and float(ov.cfg.get("opacity", 0) or 0) <= 0.01:
+        # A panel with no strength would be invisible: give it some.
+        ov.cfg["opacity"] = 0.72
     save_config(ov.cfg)
     ov.update()
 

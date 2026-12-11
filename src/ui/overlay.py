@@ -36,8 +36,23 @@ def _alpha(color, a):
     """QColor from a hex string with an alpha 0..1."""
     c = QColor(color)
     if not c.isValid():
-        c = QColor("#7aa2f7")
+        c = QColor("#c1442e")
     c.setAlphaF(max(0.0, min(1.0, a)))
+    return c
+
+
+def _accent(cfg):
+    """The accent colour from settings, or the default terracotta."""
+    c = QColor(cfg.get("accent", "#c1442e"))
+    return c if c.isValid() else QColor("#c1442e")
+
+
+def _ink(cfg, a=255):
+    """Text colour from settings: clock, dates, task labels."""
+    c = QColor(cfg.get("text_color", "#1c1a17"))
+    if not c.isValid():
+        c = QColor("#1c1a17")
+    c.setAlpha(int(max(0, min(255, a))))
     return c
 
 
@@ -131,7 +146,7 @@ class DayDetailDialog(QDialog):
         self._loading = False
         self.setWindowTitle("Tasks")
         self.setMinimumSize(540, 470)
-        self.setStyleSheet(settings_qss(cfg.get("accent", "#7aa2f7")))
+        self.setStyleSheet(settings_qss(cfg.get("accent", "#c1442e")))
 
         root = QVBoxLayout(self)
         root.setContentsMargins(22, 20, 22, 18)
@@ -158,7 +173,7 @@ class DayDetailDialog(QDialog):
         root.addWidget(self.listw, 1)
 
         editor = QFrame()
-        editor.setStyleSheet("QFrame{background:#161a24;border:1px solid #232a38;"
+        editor.setStyleSheet("QFrame{background:#faf6ec;border:1px solid rgba(23,22,15,0.13);"
                              "border-radius:12px;}")
         ev = QVBoxLayout(editor)
         ev.setContentsMargins(14, 12, 14, 12)
@@ -339,6 +354,20 @@ class Overlay(QWidget):
             return screens[idx]
         return QApplication.primaryScreen()
 
+    def _drop_to_bottom(self):
+        """Send the corner widget behind every app at once, without a delay."""
+        if sys.platform != "win32" or self.layout_mode != "corner":
+            return
+        if not self._desktop_only() or self.edit_mode or self._dialog_open:
+            return
+        if self._dragging_window or self._press_global is not None:
+            return
+        try:
+            from win.desktop_parent import keep_at_bottom
+            keep_at_bottom(int(self.winId()))
+        except Exception:
+            pass
+
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
         if mode == "fullwall":
@@ -356,6 +385,12 @@ class Overlay(QWidget):
                 geo = self._screen().availableGeometry()
                 self.move(geo.right() - 520, geo.top() + 24)
             self.show()
+            # Drop behind other windows straight away, then repeat while the
+            # window settles. Without this it floats on top until the desktop
+            # is clicked.
+            self._drop_to_bottom()
+            for _ms in (40, 120, 300, 700, 1400):
+                QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "tray":
             self.hide()
 
@@ -385,6 +420,8 @@ class Overlay(QWidget):
             self._apply_layout()
         elif self.layout_mode == "tray":
             self.hide()
+        if self.layout_mode == "corner":
+            self._drop_to_bottom()
         self._faded = False
         self._user_hidden = False
         self.update()
@@ -435,8 +472,9 @@ class Overlay(QWidget):
             except Exception:
                 return
             if self.layout_mode == "corner":
-                if not self._mouse_inside:
-                    keep_at_bottom(int(self.winId()))
+                # Always keep it at the bottom. Being at the bottom does not
+                # stop clicks; it only stops the widget covering other apps.
+                keep_at_bottom(int(self.winId()))
             elif self.layout_mode == "fullwall" and not self._on_desktop:
                 # The shell refused the desktop layer: hide while an app is in front.
                 if desktop_is_foreground():
@@ -568,29 +606,30 @@ class Overlay(QWidget):
     def _draw_background(self, p, w, h):
         cfg = self.cfg
         full = self.layout_mode == "fullwall"
+        try:
+            a = max(0.0, min(1.0, float(cfg.get("opacity", 0.0))))
+        except Exception:
+            a = 0.0
+        # Transparent by default: no panel until the user turns it on.
+        if not cfg.get("gradient_enabled", False) or a <= 0.01:
+            return
         radius = 0 if full else CARD_RADIUS
         path = QPainterPath()
         path.addRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), radius, radius)
-        try:
-            a = max(0.0, min(1.0, float(cfg.get("opacity", 0.72))))
-        except Exception:
-            a = 0.72
-        if cfg.get("gradient_enabled", True):
-            g = QLinearGradient(0, 0, w * 0.65, h)
-            g.setColorAt(0.0, _alpha(cfg.get("gradient_start", "#232844"), a))
-            g.setColorAt(1.0, _alpha(cfg.get("gradient_end", "#10121c"), a))
-        else:
-            g = _alpha("#0d1017", max(a, 0.45))
+        g = QLinearGradient(0, 0, w * 0.65, h)
+        g.setColorAt(0.0, _alpha(cfg.get("gradient_start", "#f3efe6"), a))
+        g.setColorAt(1.0, _alpha(cfg.get("gradient_end", "#e3dccb"), a))
         p.fillPath(path, g)
-        # soft accent glow in the top-left corner
+        # soft accent wash in the top-left corner
+        accent_hex = _accent(cfg).name()
         glow = QRadialGradient(QPointF(w * 0.12, -h * 0.05), max(w, h) * 1.05)
-        glow.setColorAt(0.0, _alpha(cfg.get("accent", "#7aa2f7"), 0.16 * a + 0.04))
-        glow.setColorAt(0.55, _alpha(cfg.get("accent", "#7aa2f7"), 0.03))
-        glow.setColorAt(1.0, _alpha(cfg.get("accent", "#7aa2f7"), 0.0))
+        glow.setColorAt(0.0, _alpha(accent_hex, 0.10 * a))
+        glow.setColorAt(0.6, _alpha(accent_hex, 0.02 * a))
+        glow.setColorAt(1.0, _alpha(accent_hex, 0.0))
         p.fillPath(path, glow)
         if not full:
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+            p.setPen(QPen(_ink(cfg, 34), 1))
             p.drawPath(path)
 
     def _draw_clock(self, p):
@@ -604,19 +643,19 @@ class Overlay(QWidget):
         font = _font(cfg, big, QFont.Weight.Light, 0.5)
         p.setFont(font)
         fm = QFontMetricsF(font)
-        p.setPen(QColor(255, 255, 255, 240))
+        p.setPen(_ink(cfg, 245))
         p.drawText(QPointF(x, y + fm.ascent()), t)
 
         d = self.now.strftime("%A, %d %B").upper()
         f2 = _font(cfg, 9, QFont.Weight.DemiBold, 1.8)
         p.setFont(f2)
         fm2 = QFontMetricsF(f2)
-        p.setPen(_alpha(cfg.get("accent", "#7aa2f7"), 0.95))
+        p.setPen(_alpha(_accent(cfg).name(), 0.95))
         p.drawText(QPointF(x + 2, y + fm.height() + 6 + fm2.ascent()), d)
 
     def _draw_calendar(self, p):
         cfg = self.cfg
-        accent = cfg.get("accent", "#7aa2f7")
+        accent = _accent(cfg).name()
         full = self.layout_mode == "fullwall"
         r = self._cal_rect()
 
@@ -625,11 +664,11 @@ class Overlay(QWidget):
         p.setFont(fh)
         fh_m = QFontMetricsF(fh)
         month = MONTHS[self.view_month - 1]
-        p.setPen(QColor(255, 255, 255, 238))
+        p.setPen(_ink(cfg, 240))
         p.drawText(QPointF(r.x() + 1, r.y() + fh_m.ascent()), month)
         fy = _font(cfg, 12, QFont.Weight.Medium)
         p.setFont(fy)
-        p.setPen(QColor(255, 255, 255, 120))
+        p.setPen(_ink(cfg, 120))
         p.drawText(QPointF(r.x() + 3 + fh_m.horizontalAdvance(month) + 10,
                            r.y() + fh_m.ascent()), str(self.view_year))
 
@@ -637,16 +676,16 @@ class Overlay(QWidget):
         left, right = self._arrow_rects()
         for rect, glyph in ((left, "\u2039"), (right, "\u203a")):
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(255, 255, 255, 18))
+            p.setBrush(_ink(cfg, 20))
             p.drawRoundedRect(rect, 8, 8)
             p.setFont(_font(cfg, 15, QFont.Weight.DemiBold))
-            p.setPen(QColor(255, 255, 255, 190))
+            p.setPen(_ink(cfg, 190))
             p.drawText(rect, Qt.AlignmentFlag.AlignCenter, glyph)
 
         # weekday headers
         x0, y0, cw, ch = self._grid()
         p.setFont(_font(cfg, 8, QFont.Weight.DemiBold, 1.3))
-        p.setPen(QColor(255, 255, 255, 110))
+        p.setPen(_ink(cfg, 115))
         names = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
         for i, dn in enumerate(names):
             cell = QRectF(x0 + i * cw, y0 - 25, cw, 18)
@@ -669,14 +708,14 @@ class Overlay(QWidget):
                 inner = cell.adjusted(3, 3, -3, -3)
                 if is_today:
                     p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(_alpha(accent, 0.26))
+                    p.setBrush(_alpha(accent, 0.13))
                     p.drawRoundedRect(inner, 11, 11)
-                    p.setPen(QPen(_alpha(accent, 0.85), 1.2))
+                    p.setPen(QPen(_alpha(accent, 0.75), 1.2))
                     p.setBrush(Qt.BrushStyle.NoBrush)
                     p.drawRoundedRect(inner, 11, 11)
                 elif self._hover_date is not None and d == self._hover_date:
                     p.setPen(Qt.PenStyle.NoPen)
-                    p.setBrush(QColor(255, 255, 255, 14))
+                    p.setBrush(_ink(cfg, 12))
                     p.drawRoundedRect(inner, 11, 11)
 
                 if d is None:
@@ -686,13 +725,13 @@ class Overlay(QWidget):
                                  QFont.Weight.DemiBold if is_today else QFont.Weight.Medium)
                 p.setFont(num_font)
                 if not in_month:
-                    p.setPen(QColor(255, 255, 255, 55))
+                    p.setPen(_ink(cfg, 60))
                 elif is_today:
                     p.setPen(QColor(accent))
                 elif weekend:
-                    p.setPen(QColor(255, 255, 255, 140))
+                    p.setPen(_ink(cfg, 150))
                 else:
-                    p.setPen(QColor(255, 255, 255, 215))
+                    p.setPen(_ink(cfg, 230))
                 p.drawText(QPointF(cell.x() + 8, cell.y() + 17), str(d.day))
                 if not in_month:
                     continue
@@ -714,7 +753,7 @@ class Overlay(QWidget):
                     pill = QRectF(cell.x() + 5, ry, cell.width() - 10, 14)
                     p.setPen(Qt.PenStyle.NoPen)
                     fill = QColor(color)
-                    fill.setAlpha(60 if t.get("done") else 85)
+                    fill.setAlpha(26 if t.get("done") else 40)
                     p.setBrush(fill)
                     p.drawRoundedRect(pill, 5, 5)
 
@@ -725,21 +764,21 @@ class Overlay(QWidget):
                     p.drawEllipse(QPointF(pill.x() + 6.5, pill.y() + 7), 2.4, 2.4)
 
                     label = t.get("title", "")
-                    p.setPen(QColor(255, 255, 255, 130 if t.get("done") else 230))
+                    p.setPen(_ink(cfg, 120 if t.get("done") else 235))
                     text = fm_r.elidedText(label, Qt.TextElideMode.ElideRight,
                                            pill.width() - 14)
                     p.drawText(QPointF(pill.x() + 12, pill.y() + 10.5), text)
 
                 if len(tasks) > show:
                     p.setFont(ribbon_font)
-                    p.setPen(QColor(255, 255, 255, 110))
+                    p.setPen(_ink(cfg, 115))
                     p.drawText(QPointF(cell.x() + 8, cell.bottom() - 6),
                                f"+{len(tasks) - show} more")
 
         # sync status
         if self.sync_status:
             p.setFont(_font(cfg, 8))
-            p.setPen(QColor(255, 255, 255, 95))
+            p.setPen(_ink(cfg, 105))
             p.drawText(QPointF(r.x() + 1, self.height() - 12), self.sync_status)
 
     # ---- colour pickers ----

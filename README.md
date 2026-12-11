@@ -48,19 +48,24 @@ by hand. Keep the unzipped folder in a simple path such as
 Right-click the tray icon and choose `Settings...`. The window has five tabs,
 each with its own headings:
 
+- **Placement**: corner card, full wallpaper or tray only; which screen; stay on
+  the desktop behind other apps; edge snap; fade in; clicking days on the
+  wallpaper; put it back in the corner.
 - **Clock**: show the clock, 24-hour or 12-hour time, drag the clock, reset its
-  position, sync interval, duplicate removal.
-- **Calendar**: layout, background strength, edge snap, fade in, clicking days
-  on the wallpaper, staying on the desktop behind other apps, font, font scale,
-  screen.
-- **Colours**: gradient on/off, gradient start and end, accent colour, task
-  palette. Click a colour for the spectrum. Right-click it to pick a colour
-  from the screen with the dropper.
-- **Calendars**: add, remove and enable calendars. Sync now.
+  position.
+- **Colours**: the paper panel (off by default), panel strength and its two
+  colours, text colour, font and font size, accent colour, task palette. Click
+  a colour for the spectrum. Right-click it to pick a colour from the screen
+  with the dropper.
+- **Calendars**: add, remove and enable calendars, sync now, sync interval,
+  duplicate removal.
 - **Days**: pick a day and open it, or click any day on the calendar.
 
 Press `Apply` to keep the window open, `Save` to close it, or `Cancel` to leave
 the settings as they were.
+
+The app starts transparent: nothing sits behind the calendar, so your wallpaper
+shows through. Turn on `Show a paper panel` in **Colours** when you want a card.
 
 ## Layouts
 
@@ -70,7 +75,7 @@ the settings as they were.
 
 With `Stay on the desktop` on (the default), the calendar stays on the desktop
 layer: other apps cover it, and it never floats in front of them. Turn it off in
-`Settings... > Calendar` or in the tray menu if you want it always on top of the
+`Settings... > Placement` or in the tray menu if you want it always on top of the
 desktop.
 
 ## Tasks on a day
