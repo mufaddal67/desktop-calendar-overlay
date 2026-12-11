@@ -14,8 +14,8 @@ environment, for a test without an edit.
 """
 import os
 
-CLIENT_ID = os.environ.get("CAL_GOOGLE_CLIENT_ID", "").strip()
-CLIENT_SECRET = os.environ.get("CAL_GOOGLE_CLIENT_SECRET", "").strip()
+CLIENT_ID = os.environ.get("CAL_GOOGLE_CLIENT_ID", "330211250666-im9efshdqougaodubju0l3kb3lrm9nub.apps.googleusercontent.com").strip()
+CLIENT_SECRET = os.environ.get("CAL_GOOGLE_CLIENT_SECRET", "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").strip()
 
 AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 TOKEN_URI = "https://oauth2.googleapis.com/token"
