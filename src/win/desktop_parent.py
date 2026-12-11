@@ -132,17 +132,40 @@ def parent_to_desktop(hwnd):
     return False
 
 
+def _desktop_class_name(hwnd):
+    """Class name of a window in lower case, or '' for a null handle."""
+    if not hwnd:
+        return ""
+    buf = ctypes.create_unicode_buffer(256)
+    GetClassNameW(wintypes.HWND(hwnd), buf, 256)
+    return buf.value.lower()
+
+
+def is_on_desktop_layer(hwnd):
+    """True when any window of the desktop layer holds this one.
+
+    The shell has many WorkerW windows, so compare the class name instead of
+    one cached handle: a window trapped in any of them cannot be moved or
+    clicked, and it sits behind the wallpaper.
+    """
+    if not hwnd:
+        return False
+    seen = set()
+    cur = GetParent(wintypes.HWND(hwnd))
+    while cur and int(cur) not in seen and len(seen) < 8:
+        seen.add(int(cur))
+        if _desktop_class_name(cur) in ("progman", "workerw"):
+            return True
+        cur = GetParent(cur)
+    return False
+
+
 def detach_from_desktop(hwnd):
     """Take the window off the desktop layer, so it can be a normal window."""
     if not hwnd:
         return False
     h = wintypes.HWND(hwnd)
-    parent = GetParent(h)
-    if not parent:
-        return False
-    workerw = find_workerw()
-    progman = FindWindow("Progman", None)
-    if parent not in (workerw, progman):
+    if not is_on_desktop_layer(hwnd):
         return False
     SetParent(h, None)
     style = GetWindowLongPtr(h, GWL_STYLE)

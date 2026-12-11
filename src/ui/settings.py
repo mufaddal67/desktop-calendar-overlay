@@ -8,9 +8,9 @@ from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout,
                              QHBoxLayout, QFormLayout, QGroupBox, QLabel,
                              QCheckBox, QComboBox, QLineEdit, QPushButton,
                              QListWidget, QListWidgetItem, QSpinBox,
-                             QDoubleSpinBox, QSlider, QTabWidget, QWidget,
+                             QDoubleSpinBox, QSlider, QStackedWidget, QWidget,
                              QDateEdit, QColorDialog, QMessageBox, QFileDialog,
-                             QFrame)
+                             QFrame, QScrollArea)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
@@ -115,7 +115,7 @@ class SettingsWindow(QDialog):
         self.on_sync = on_sync
         self.calendars = [dict(c) for c in self.cfg.get("calendars", [])]
         self.setWindowTitle("Desktop Calendar - Settings")
-        self.setMinimumSize(760, 680)
+        self.setMinimumSize(780, 640)
         self.setModal(False)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.setStyleSheet(settings_qss(self.cfg.get("accent", DEFAULT_ACCENT)))
@@ -128,8 +128,8 @@ class SettingsWindow(QDialog):
         head.setSpacing(4)
         title = QLabel("Desktop Calendar")
         title.setObjectName("AppTitle")
-        sub = QLabel("Each tab holds one part of the app. Change what you need, "
-                     "then press Save.")
+        sub = QLabel("Pick a part on the left. Change what you need, then "
+                     "press Save.")
         sub.setObjectName("AppSubtitle")
         sub.setWordWrap(True)
         head.addWidget(title)
@@ -141,14 +141,35 @@ class SettingsWindow(QDialog):
         hair.setFrameShape(QFrame.Shape.HLine)
         root.addWidget(hair)
 
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        root.addWidget(self.tabs, 1)
-        self.tabs.addTab(self._layout_tab(), "Placement")
-        self.tabs.addTab(self._clock_tab(), "Clock")
-        self.tabs.addTab(self._colour_tab(), "Colours")
-        self.tabs.addTab(self._calendar_sync_tab(), "Calendars")
-        self.tabs.addTab(self._days_tab(), "Days")
+        body = QHBoxLayout()
+        body.setSpacing(18)
+        self.nav = QListWidget()
+        self.nav.setObjectName("NavSidebar")
+        self.nav.setFixedWidth(180)
+        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body.addWidget(self.nav)
+
+        right = QVBoxLayout()
+        right.setSpacing(6)
+        self.btn_back = QPushButton("<  Main settings")
+        self.btn_back.setObjectName("BackLink")
+        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_back.clicked.connect(lambda: self.show_page(0))
+        right.addWidget(self.btn_back)
+        self.stack = QStackedWidget()
+        right.addWidget(self.stack, 1)
+        body.addLayout(right, 1)
+        root.addLayout(body, 1)
+
+        self._add_page("Main settings", self._main_tab)
+        self._add_page("Placement", self._layout_tab)
+        self._add_page("Clock", self._clock_tab)
+        self._add_page("Colours", self._colour_tab)
+        self._add_page("Calendars", self._calendar_sync_tab)
+        self._add_page("Days", self._days_tab)
+        self.nav.currentRowChanged.connect(self.show_page)
+        self.show_page(0)
 
         buttons = QDialogButtonBox()
         self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -159,6 +180,54 @@ class SettingsWindow(QDialog):
         self.btn_apply.clicked.connect(self._apply)
         self.btn_cancel.clicked.connect(self.reject)
         root.addWidget(buttons)
+
+    # ---------- pages ----------
+    def _add_page(self, title, builder):
+        """Put one page in a scroll area and add its bubble to the sidebar."""
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setWidget(builder())
+        self.stack.addWidget(area)
+        item = QListWidgetItem(title)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignLeft |
+                              Qt.AlignmentFlag.AlignVCenter)
+        self.nav.addItem(item)
+
+    def show_page(self, index):
+        """Show one part in this same window. Page 0 is the main page."""
+        index = max(0, min(int(index), self.stack.count() - 1))
+        self.stack.setCurrentIndex(index)
+        if self.nav.currentRow() != index:
+            self.nav.setCurrentRow(index)
+        self.btn_back.setVisible(index != 0)
+
+    def _main_tab(self):
+        page = QWidget()
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 12, 0, 0)
+        v.setSpacing(4)
+        v.addWidget(_intro("Pick a part on the left. It opens here, in this same "
+                           "window. This page is always one click away."))
+        for title, hint, idx in (
+                ("Placement", "Corner card, full wallpaper or tray only, and "
+                              "the screen it uses.", 1),
+                ("Clock", "Show the clock, use 24-hour time, or drag it to a "
+                          "new spot.", 2),
+                ("Colours", "Paper panel, text colour, accent and task "
+                            "colours.", 3),
+                ("Calendars", "Add Google or .ics calendars and sync them.", 4),
+                ("Days", "Open one day and plan its tasks.", 5)):
+            card = _section(title)
+            card.form.addRow(_heading(hint))
+            btn = QPushButton("Open")
+            btn.setMaximumWidth(110)
+            btn.clicked.connect(lambda checked=False, i=idx: self.show_page(i))
+            card.form.addRow("", btn)
+            v.addWidget(card)
+        v.addStretch(1)
+        return page
 
     # ---------- tabs ----------
     def _layout_tab(self):

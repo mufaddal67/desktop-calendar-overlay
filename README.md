@@ -63,8 +63,9 @@ calendar and uses light text on a dark wallpaper, dark text on a light one. It
 looks again when the wallpaper changes. Pick a colour yourself to take over;
 `Read the text colour from the wallpaper` in **Colours** turns it back on.
 
-On a dark wallpaper the accent gets brighter too, so the date line and today's
-outline stay clear. It keeps the hue you picked; only the lightness changes.
+On a dark wallpaper the accent and your task colours get brighter too, so the
+date line, today's outline and the task dots stay clear. They keep the hue you
+picked; only the lightness changes.
 - **Calendars**: add, remove and enable calendars, sync now, sync interval,
   duplicate removal.
 - **Days**: pick a day and open it, or click any day on the calendar.

@@ -58,11 +58,11 @@ def _auto_light(cfg):
 
 
 def _brighten(color):
-    """Lift a colour for a dark wallpaper. Hue and alpha stay the same."""
+    """Lift a colour for a dark wallpaper. Hue, saturation and alpha stay."""
     h, s, l, a = color.getHslF()
     if h < 0:
         h = 0.0
-    return QColor.fromHslF(h, min(1.0, max(s, 0.58)), min(0.88, max(l, 0.68)), a)
+    return QColor.fromHslF(h, s, min(0.88, max(l, 0.68)), a)
 
 
 def _accent(cfg):
@@ -411,9 +411,9 @@ class Overlay(QWidget):
 
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
-        if mode != "fullwall" and self._on_desktop:
-            # Leaving the wallpaper layer: take the window off it first, or the
-            # shell keeps it hidden as a child of the desktop.
+        # Always check: the shell has many desktop layers, and a window that
+        # stays in any of them cannot be clicked or dragged.
+        if mode != "fullwall" and (self._on_desktop or self.isVisible()):
             self._detach_desktop()
         if mode == "fullwall":
             self.showFullScreen()
@@ -424,6 +424,7 @@ class Overlay(QWidget):
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.showNormal()
+            self._detach_desktop()
             self.resize(500, 560)
             if self._window_offset:
                 self.move(self._window_offset[0], self._window_offset[1])
@@ -438,6 +439,7 @@ class Overlay(QWidget):
             for _ms in (40, 120, 300, 700, 1400):
                 QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "tray":
+            self._detach_desktop()
             self.hide()
         QTimer.singleShot(350, self._sample_ink)
 
@@ -474,8 +476,10 @@ class Overlay(QWidget):
         if sys.platform != "win32":
             return
         try:
-            from win.desktop_parent import detach_from_desktop
-            detach_from_desktop(int(self.winId()))
+            from win.desktop_parent import detach_from_desktop, is_on_desktop_layer
+            hwnd = int(self.winId())
+            if is_on_desktop_layer(hwnd):
+                detach_from_desktop(hwnd)
         except Exception:
             pass
 
@@ -742,6 +746,7 @@ class Overlay(QWidget):
     def _draw_calendar(self, p):
         cfg = self.cfg
         accent = _accent(cfg).name()
+        light_bg = _auto_light(cfg)
         full = self.layout_mode == "fullwall"
         r = self._cal_rect()
 
@@ -836,6 +841,10 @@ class Overlay(QWidget):
                     color = QColor(t.get("color") or accent)
                     if not color.isValid():
                         color = QColor(accent)
+                    # On a dark wallpaper every task colour gets the same
+                    # lift as the accent. The hue stays as picked.
+                    if light_bg:
+                        color = _brighten(color)
                     pill = QRectF(cell.x() + 5, ry, cell.width() - 10, 14)
                     p.setPen(Qt.PenStyle.NoPen)
                     fill = QColor(color)

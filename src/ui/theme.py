@@ -55,6 +55,25 @@ QTabBar::tab:selected {
     background: @ink; color: @paper; border-color: @ink;
 }
 
+/* ---------- settings sidebar: round bubbles in a column ---------- */
+QListWidget#NavSidebar {
+    background: transparent; border: none; padding: 0; outline: none;
+}
+QListWidget#NavSidebar::item {
+    color: @muted; font-size: 12px;
+    padding: 9px 14px; margin: 3px 0;
+    border: 1px solid transparent; border-radius: 999px;
+}
+QListWidget#NavSidebar::item:hover { background: @paper2; color: @ink; }
+QListWidget#NavSidebar::item:selected { background: @ink; color: @paper; }
+QPushButton#BackLink {
+    background: transparent; border: none; color: @muted;
+    text-align: left; padding: 3px 2px; font-size: 12px;
+}
+QPushButton#BackLink:hover { background: transparent; color: @ink; }
+QScrollArea { background: transparent; border: none; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+
 /* ---------- cards ---------- */
 QGroupBox {
     background: @card;
