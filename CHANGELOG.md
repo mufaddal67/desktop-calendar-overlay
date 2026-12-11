@@ -3,6 +3,20 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.0
+
+- Full wall works again. It was a window inside a Windows wallpaper layer, and
+  on some Windows builds it sat behind the wallpaper: you saw nothing and could
+  not click a day. It is a normal full-screen window now, so clicks and drags
+  work there.
+- A week view, from the tray menu or Settings: seven days, each with room for
+  its tasks.
+- A search box in the day window. Ticking, editing and deleting still touch the
+  right task while a search is on.
+- An option to start the app when you sign in to Windows.
+- A short "What is new" box after an update.
+- Every label, tick box and button in Settings starts with a capital letter.
+
 ## 1.1.4
 
 - The settings cards have room above the title, so a title no longer sits on the

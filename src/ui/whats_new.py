@@ -1,0 +1,17 @@
+"""Short notes that the app shows once after it updates."""
+
+NOTES = {
+    "1.2.0": [
+        "Full wall is a normal window again: you can click days and drag the "
+        "clock in it.",
+        "A week view: seven days, with room for each task.",
+        "A search box in the day window, for busy days.",
+        "An option to start the app when you sign in to Windows.",
+        "Every label in Settings starts with a capital letter.",
+    ],
+}
+
+
+def notes_for(version):
+    """The lines that belong to this version, or an empty list."""
+    return NOTES.get(str(version).strip(), [])

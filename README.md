@@ -45,12 +45,13 @@ by hand. Keep the unzipped folder in a simple path such as
 
 ## Settings
 
-Right-click the tray icon and choose `Settings...`. The window has five tabs,
-each with its own headings:
+Right-click the tray icon and choose `Settings...`. One list of parts sits on
+the left. Pick a part and it opens in the same window; `Main settings` takes you
+back.
 
-- **Placement**: corner card, full wallpaper or tray only; which screen; stay on
-  the desktop behind other apps; edge snap; fade in; clicking days on the
-  wallpaper; put it back in the corner.
+- **Placement**: corner card, full wallpaper or tray only; month view or week
+  view; which screen; stay on the desktop behind other apps; edge snap; fade in;
+  start with Windows; put it back in the corner.
 - **Clock**: show the clock, 24-hour or 12-hour time, drag the clock, reset its
   position.
 - **Colours**: the paper panel (off by default), panel strength and its two
@@ -72,6 +73,16 @@ picked; only the lightness changes.
 
 Press `Apply` to keep the window open, `Save` to close it, or `Cancel` to leave
 the settings as they were.
+
+## Week view and search
+
+The tray menu has `View`: pick `Week` for seven days, each with room for its
+tasks, or `Month` for the whole month. Click the arrows to move one week. Click
+any day to open it.
+
+In the day window a search box sits above the task list. Type a few letters to
+show only the tasks that match. The place of each task is kept, so ticking,
+editing and deleting still touch the right one.
 
 The app starts transparent: nothing sits behind the calendar, so your wallpaper
 shows through. Turn on `Show a paper panel` in **Colours** when you want a card.

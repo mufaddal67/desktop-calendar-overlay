@@ -103,27 +103,6 @@ def _readable_ink(color):
     return QColor("#0f1219") if lum > 140 else QColor("#ffffff")
 
 
-def _parent_fullwall(widget):
-    """Place the widget on the desktop wallpaper for the current OS."""
-    if sys.platform == "darwin":
-        try:
-            from desktop_parent import set_desktop_level
-            set_desktop_level(widget)
-            return True
-        except Exception:
-            try:
-                from mac.desktop_parent import set_desktop_level
-                set_desktop_level(widget)
-                return True
-            except Exception:
-                return False
-    try:
-        from win.desktop_parent import parent_to_desktop
-        return bool(parent_to_desktop(int(widget.winId())))
-    except Exception:
-        return False
-
-
 class ScreenEyedropper(QDialog):
     """Full-screen frozen screenshot; click a pixel to pick its colour."""
 
@@ -207,6 +186,12 @@ class DayDetailDialog(QDialog):
         head.addWidget(self.sub)
         root.addLayout(head)
 
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search This Day")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._refresh)
+        root.addWidget(self.search)
+
         self.listw = QListWidget()
         self.listw.itemChanged.connect(self._item_changed)
         self.listw.itemSelectionChanged.connect(self._load_selected)
@@ -263,11 +248,22 @@ class DayDetailDialog(QDialog):
         root.addLayout(btns)
         self._refresh()
 
+    def _matches(self):
+        """The tasks to show, each with its place in the full list."""
+        tasks = tasks_for(self.date_str)
+        query = (self.search.text() or "").strip().lower() if hasattr(self, "search") else ""
+        found = []
+        for i, t in enumerate(tasks):
+            text = (str(t.get("title", "")) + " " + str(t.get("time", ""))).lower()
+            if not query or query in text:
+                found.append((i, t))
+        return tasks, found
+
     def _refresh(self):
         self._loading = True
         self.listw.clear()
-        tasks = tasks_for(self.date_str)
-        for t in tasks:
+        all_tasks, found = self._matches()
+        for i, t in found:
             txt = t.get("title", "")
             if t.get("time"):
                 txt = f"{t['time']}   {txt}"
@@ -276,17 +272,32 @@ class DayDetailDialog(QDialog):
             item.setCheckState(Qt.CheckState.Checked if t.get("done")
                                else Qt.CheckState.Unchecked)
             item.setForeground(QColor(t.get("color", self.cfg["accent"])))
+            # Keep the place in the full list, so a search cannot mix up tasks.
+            item.setData(Qt.ItemDataRole.UserRole, i)
             if t.get("source"):
                 item.setToolTip("From: " + str(t.get("source")))
             self.listw.addItem(item)
         self._loading = False
-        done = sum(1 for t in tasks if t.get("done"))
-        self.sub.setText(f"{len(tasks)} task(s)   -   {done} done")
+        done = sum(1 for t in all_tasks if t.get("done"))
+        text = f"{len(all_tasks)} task(s)   -   {done} done"
+        if len(found) != len(all_tasks):
+            text += f"   -   {len(found)} shown"
+        self.sub.setText(text)
+
+    def _index_of(self, row):
+        """The place in the full task list for a shown row."""
+        item = self.listw.item(row)
+        if item is None:
+            return None
+        idx = item.data(Qt.ItemDataRole.UserRole)
+        return idx if isinstance(idx, int) else row
 
     def _item_changed(self, item):
         if self._loading:
             return
-        idx = self.listw.row(item)
+        idx = self._index_of(self.listw.row(item))
+        if idx is None:
+            return
         update_task(self.date_str, idx,
                     done=(item.checkState() == Qt.CheckState.Checked))
         done = sum(1 for i in range(self.listw.count())
@@ -296,9 +307,9 @@ class DayDetailDialog(QDialog):
     def _load_selected(self):
         if self._loading:
             return
-        idx = self.listw.currentRow()
+        idx = self._index_of(self.listw.currentRow())
         tasks = tasks_for(self.date_str)
-        if 0 <= idx < len(tasks):
+        if idx is not None and 0 <= idx < len(tasks):
             t = tasks[idx]
             self.title.setText(t.get("title", ""))
             self.time.setText(t.get("time", ""))
@@ -317,9 +328,9 @@ class DayDetailDialog(QDialog):
         self._refresh()
 
     def _update(self):
-        idx = self.listw.currentRow()
+        idx = self._index_of(self.listw.currentRow())
         title = self.title.text().strip()
-        if idx < 0 or not title:
+        if idx is None or not title:
             return
         update_task(self.date_str, idx, title=title,
                     time=self.time.text().strip(),
@@ -327,8 +338,8 @@ class DayDetailDialog(QDialog):
         self._refresh()
 
     def _del(self):
-        idx = self.listw.currentRow()
-        if idx >= 0:
+        idx = self._index_of(self.listw.currentRow())
+        if idx is not None:
             delete_task(self.date_str, idx)
             self._refresh()
 
@@ -356,6 +367,7 @@ class Overlay(QWidget):
         self._faded = False
         self._anim = None
         self._last_status = None
+        self.week_anchor = datetime.date.today()
         self._on_desktop = False
         self._user_hidden = False
         self._quiet_until = 0.0
@@ -396,8 +408,8 @@ class Overlay(QWidget):
         return QApplication.primaryScreen()
 
     def _drop_to_bottom(self):
-        """Send the corner widget behind every app at once, without a delay."""
-        if sys.platform != "win32" or self.layout_mode != "corner":
+        """Send the widget behind every app at once, without a delay."""
+        if sys.platform != "win32" or self.layout_mode not in ("corner", "fullwall"):
             return
         if not self._desktop_only() or self.edit_mode or self._dialog_open:
             return
@@ -416,16 +428,21 @@ class Overlay(QWidget):
         if mode != "fullwall" and (self._on_desktop or self.isVisible()):
             self._detach_desktop()
         if mode == "fullwall":
+            # A normal window over the wallpaper. Parenting it into a shell
+            # wallpaper layer put it behind the wallpaper on some Windows
+            # builds, where it could not be seen at all.
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.showFullScreen()
-            clickable = bool(self.cfg.get("fullwall_clickable", False))
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
-                               not (clickable or self.edit_mode))
-            QTimer.singleShot(0, self._attach_desktop)
+            self.setGeometry(self._screen().geometry())
+            self._drop_to_bottom()
+            for _ms in (60, 200, 600, 1200):
+                QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.showNormal()
             self._detach_desktop()
-            self.resize(500, 560)
+            self.resize(*(900, 560) if self.cfg.get("view", "month") == "week"
+                         else (500, 560))
             if self._window_offset:
                 self.move(self._window_offset[0], self._window_offset[1])
             else:
@@ -458,17 +475,6 @@ class Overlay(QWidget):
         if got and got != self.cfg.get("_auto_ink"):
             self.cfg["_auto_ink"] = got
             self.update()
-
-    def _attach_desktop(self):
-        """Put the full-wall overlay on the wallpaper layer. Safe to repeat."""
-        if self.layout_mode != "fullwall":
-            return
-        self._on_desktop = bool(_parent_fullwall(self))
-        if self._on_desktop:
-            # As a child of the desktop the size must be set again.
-            geo = self._screen().geometry()
-            self.setGeometry(geo)
-            self.show()
 
     def _detach_desktop(self):
         """Put the window back as a normal window above the desktop."""
@@ -515,19 +521,17 @@ class Overlay(QWidget):
     def set_edit_mode(self, on):
         self.edit_mode = on
         if self.layout_mode == "fullwall":
-            clickable = bool(self.cfg.get("fullwall_clickable", False))
-            if on or clickable:
-                self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            # Full wall always takes clicks, so a day can be opened there.
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            if on:
                 self.raise_()
                 self.activateWindow()
-            else:
-                self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.update()
 
     def showEvent(self, event):
         super().showEvent(event)
         if self.layout_mode == "fullwall":
-            QTimer.singleShot(0, self._attach_desktop)
+            QTimer.singleShot(0, self._show_fullwall)
         if self.cfg.get("fade_in", True) and not self._faded and self.layout_mode != "fullwall":
             self._faded = True
             self.setWindowOpacity(0.0)
@@ -543,6 +547,15 @@ class Overlay(QWidget):
     def _desktop_only(self):
         return bool(self.cfg.get("desktop_only", True))
 
+    def _show_fullwall(self):
+        """Full wall: take the whole screen, then stay behind other apps."""
+        if self.layout_mode != "fullwall":
+            return
+        self._detach_desktop()
+        self.showFullScreen()
+        self.setGeometry(self._screen().geometry())
+        self._drop_to_bottom()
+
     def _keep_on_desktop(self):
         """Full wall: use the wallpaper layer. Corner: stay at the bottom."""
         if not self._desktop_only() or self.edit_mode or self._user_hidden:
@@ -557,19 +570,11 @@ class Overlay(QWidget):
                                                 desktop_is_foreground)
             except Exception:
                 return
-            if self.layout_mode == "corner":
-                # Always keep it at the bottom. Being at the bottom does not
-                # stop clicks; it only stops the widget covering other apps.
-                keep_at_bottom(int(self.winId()))
-            elif self.layout_mode == "fullwall":
-                if self._on_desktop:
-                    return
-                # The shell refused the wallpaper layer. Try again, and keep the
-                # window visible at the bottom either way. Hiding it here made
-                # the calendar vanish when the layout was switched.
-                self._attach_desktop()
-                if not self._on_desktop:
-                    keep_at_bottom(int(self.winId()))
+            # Always keep it at the bottom. Being at the bottom does not stop
+            # clicks; it only stops the widget covering other apps.
+            keep_at_bottom(int(self.winId()))
+            if self.layout_mode == "fullwall" and not self.isFullScreen():
+                self.showFullScreen()
 
     def _tick(self):
         self.now = datetime.datetime.now()
@@ -745,6 +750,9 @@ class Overlay(QWidget):
 
     def _draw_calendar(self, p):
         cfg = self.cfg
+        if cfg.get("view", "month") == "week":
+            self._draw_week(p)
+            return
         accent = _accent(cfg).name()
         light_bg = _auto_light(cfg)
         full = self.layout_mode == "fullwall"
@@ -876,6 +884,124 @@ class Overlay(QWidget):
             p.setPen(_ink(cfg, 105))
             p.drawText(QPointF(r.x() + 1, self.height() - 12), self.sync_status)
 
+    # ---- week view ----
+    def _week_days(self):
+        """The seven days of the shown week, Monday first."""
+        start = self.week_anchor - datetime.timedelta(days=self.week_anchor.weekday())
+        return [start + datetime.timedelta(days=i) for i in range(7)]
+
+    def _week_grid(self):
+        r = self._cal_rect()
+        y = r.y() + 48
+        return r.x(), y, r.width() / 7.0, r.bottom() - y
+
+    def _draw_week(self, p):
+        cfg = self.cfg
+        accent = _accent(cfg).name()
+        light_bg = _auto_light(cfg)
+        r = self._cal_rect()
+        days = self._week_days()
+
+        first, last = days[0], days[-1]
+        if first.month == last.month:
+            title = f"{first.day} - {last.day} {MONTHS[first.month - 1]}"
+        else:
+            title = (f"{first.day} {MONTHS[first.month - 1]} - "
+                     f"{last.day} {MONTHS[last.month - 1]}")
+        fh = _font(cfg, 21, QFont.Weight.DemiBold)
+        p.setFont(fh)
+        fm = QFontMetricsF(fh)
+        p.setPen(_ink(cfg, 240))
+        p.drawText(QPointF(r.x() + 1, r.y() + fm.ascent()), title)
+        fw = _font(cfg, 10, QFont.Weight.Medium)
+        p.setFont(fw)
+        p.setPen(_ink(cfg, 120))
+        p.drawText(QPointF(r.x() + 5 + fm.horizontalAdvance(title) + 10,
+                           r.y() + fm.ascent()), "week")
+
+        left, right = self._arrow_rects()
+        for rect, glyph in ((left, "\u2039"), (right, "\u203a")):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(_ink(cfg, 20))
+            p.drawRoundedRect(rect, 8, 8)
+            p.setFont(_font(cfg, 15, QFont.Weight.DemiBold))
+            p.setPen(_ink(cfg, 190))
+            p.drawText(rect, Qt.AlignmentFlag.AlignCenter, glyph)
+
+        x0, y0, cw, ch = self._week_grid()
+        names = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+        ty = today()
+        p.setFont(_font(cfg, 8, QFont.Weight.DemiBold, 1.3))
+        for i, name in enumerate(names):
+            cell = QRectF(x0 + i * cw, y0 - 22, cw, 16)
+            p.setPen(_ink(cfg, 150 if i >= 5 else 115))
+            p.drawText(cell, Qt.AlignmentFlag.AlignCenter, name)
+
+        ribbon = _font(cfg, 8)
+        fm_r = QFontMetricsF(ribbon)
+        for i, d in enumerate(days):
+            cell = QRectF(x0 + i * cw, y0, cw, ch)
+            inner = cell.adjusted(3, 0, -3, -4)
+            if d == ty:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(_alpha(accent, 0.13))
+                p.drawRoundedRect(inner, 11, 11)
+                p.setPen(QPen(_alpha(accent, 0.75), 1.2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(inner, 11, 11)
+            elif self._hover_date == d:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(_ink(cfg, 12))
+                p.drawRoundedRect(inner, 11, 11)
+
+            p.setFont(_font(cfg, 14, QFont.Weight.DemiBold if d == ty
+                            else QFont.Weight.Medium))
+            p.setPen(QColor(accent) if d == ty else _ink(cfg, 230))
+            p.drawText(QPointF(cell.x() + 9, cell.y() + 20), str(d.day))
+
+            tasks = tasks_for(d.isoformat())
+            step = 20
+            room = int((ch - 30) // step)
+            show = min(len(tasks), max(0, room - (1 if len(tasks) > room else 0)))
+            p.setFont(ribbon)
+            for n, t in enumerate(tasks[:show]):
+                ry = cell.y() + 28 + n * step
+                color = QColor(t.get("color") or accent)
+                if not color.isValid():
+                    color = QColor(accent)
+                if light_bg:
+                    color = _brighten(color)
+                fill = QColor(color)
+                fill.setAlpha(28 if t.get("done") else 42)
+                pill = QRectF(cell.x() + 5, ry, cell.width() - 10, 17)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(fill)
+                p.drawRoundedRect(pill, 5, 5)
+                dot = QColor(color)
+                dot.setAlpha(150 if t.get("done") else 255)
+                p.setBrush(dot)
+                p.drawEllipse(QPointF(pill.x() + 6.5, pill.y() + 8.5), 2.4, 2.4)
+                label = t.get("title", "")
+                if t.get("time"):
+                    label = t["time"] + " " + label
+                p.setPen(_ink(cfg, 120 if t.get("done") else 235))
+                p.drawText(QPointF(pill.x() + 12, pill.y() + 12),
+                           fm_r.elidedText(label, Qt.TextElideMode.ElideRight,
+                                           pill.width() - 16))
+            if len(tasks) > show:
+                p.setFont(ribbon)
+                p.setPen(_ink(cfg, 115))
+                p.drawText(QPointF(cell.x() + 9, cell.bottom() - 8),
+                           f"+{len(tasks) - show} more")
+
+    def set_view(self, view):
+        """Month view or week view."""
+        if view == self.cfg.get("view", "month"):
+            return
+        self.cfg["view"] = view
+        save_config(self.cfg)
+        self.apply_settings(self.cfg)
+
     # ---- colour pickers ----
     def _own_text_colour(self):
         """The user chose a text colour: stop following the wallpaper."""
@@ -903,6 +1029,13 @@ class Overlay(QWidget):
 
     # ---- mouse handling ----
     def _date_at(self, pos):
+        if self.cfg.get("view", "month") == "week":
+            x0, y0, cw, ch = self._week_grid()
+            days = self._week_days()
+            for i, d in enumerate(days):
+                if QRectF(x0 + i * cw, y0, cw, ch).contains(QPointF(pos)):
+                    return d
+            return None
         x0, y0, cw, ch = self._grid()
         for wi in range(6):
             for di in range(7):
@@ -1028,6 +1161,9 @@ class Overlay(QWidget):
             self.update()
 
     def _next_month(self):
+        if self.cfg.get("view", "month") == "week":
+            self.week_anchor += datetime.timedelta(days=7)
+            return
         if self.view_month == 12:
             self.view_month = 1
             self.view_year += 1
@@ -1035,6 +1171,9 @@ class Overlay(QWidget):
             self.view_month += 1
 
     def _prev_month(self):
+        if self.cfg.get("view", "month") == "week":
+            self.week_anchor -= datetime.timedelta(days=7)
+            return
         if self.view_month == 1:
             self.view_month = 12
             self.view_year -= 1

@@ -9,6 +9,9 @@ LOOK_VERSION = 2
 
 DEFAULTS = {
     "layout": "corner",          # corner | fullwall | tray
+    "view": "month",             # month | week
+    "start_with_windows": False,  # add the app to the Windows sign-in list
+    "last_run_version": "",       # used to show the notes once after an update
     "font_family": "Segoe UI",
     "font_scale": 1.0,
     "clock_draggable": True,
@@ -27,7 +30,6 @@ DEFAULTS = {
     "edge_snap": True,
     "screen_index": 0,
     "fade_in": True,
-    "fullwall_clickable": False,  # let clicks reach the wallpaper overlay
     "desktop_only": True,         # keep the calendar on the desktop, behind apps
     "google_calendar_id": "primary",
     "sync_interval_minutes": 15,

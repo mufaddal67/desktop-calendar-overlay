@@ -16,6 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
 from storage import dedupe_all, tasks_for
 from ui.overlay import DayDetailDialog, ScreenEyedropper
+from ui.startup import (is_available as startup_available,
+                        is_enabled as startup_enabled,
+                        set_enabled as set_startup)
 from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for)
 
@@ -25,6 +28,33 @@ CAL_TYPES = [("Google Calendar", "google"),
 
 def _text_color(bg):
     return ink_for(bg)
+
+
+def _caps(text):
+    """Put a capital on every word, for the labels in this window.
+
+    Words with digits or symbols are left alone, so things like "24-hour time
+    (9:05 PM)", "#c1442e" and ".ics" keep their look.
+    """
+    keep = {".ics", ".exe", ".zip", "iCal", "URL", "Google", "Windows",
+            "macOS", "HH:MM", "#c1442e"}
+    out = []
+    for word in str(text).split(" "):
+        if not word:
+            out.append(word)
+            continue
+        bare = word.strip(",:;!?()[]").rstrip(".")
+        if bare in keep or bare.lower() in ("ics", "ical") or word.startswith("#"):
+            out.append(word)
+            continue
+        letters = [i for i, ch in enumerate(word) if ch.isalpha()]
+        if not letters:
+            out.append(word)
+            continue
+        i = letters[0]
+        word = word[:i] + word[i].upper() + word[i + 1:]
+        out.append(word)
+    return " ".join(out)
 
 
 class ColorSwatch(QPushButton):
@@ -170,6 +200,7 @@ class SettingsWindow(QDialog):
         self._add_page("Days", self._days_tab)
         self.nav.currentRowChanged.connect(self.show_page)
         self.show_page(0)
+        self._capitalise_labels()
 
         buttons = QDialogButtonBox()
         self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -194,6 +225,28 @@ class SettingsWindow(QDialog):
         item.setTextAlignment(Qt.AlignmentFlag.AlignLeft |
                               Qt.AlignmentFlag.AlignVCenter)
         self.nav.addItem(item)
+
+    def _capitalise_labels(self):
+        """Give every label, tick box and button in this window capitals."""
+        for box in self.findChildren(QGroupBox):
+            box.setTitle(_caps(box.title()))
+            form = box.layout()
+            if not isinstance(form, QFormLayout):
+                continue
+            for row in range(form.rowCount()):
+                item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+                if item and item.widget() and isinstance(item.widget(), QLabel):
+                    label = item.widget()
+                    label.setText(_caps(label.text()))
+        for tick in self.findChildren(QCheckBox):
+            tick.setText(_caps(tick.text()))
+        for button in self.findChildren(QPushButton):
+            if not button.text() or button.text().startswith("#"):
+                continue
+            button.setText(_caps(button.text()))
+        for i in range(self.nav.count()):
+            item = self.nav.item(i)
+            item.setText(_caps(item.text()))
 
     def show_page(self, index):
         """Show one part in this same window. Page 0 is the main page."""
@@ -245,6 +298,11 @@ class SettingsWindow(QDialog):
         self.cb_layout.addItem("Tray only - hidden until you click the tray icon", "tray")
         place.form.addRow("Layout", self.cb_layout)
 
+        self.cb_view = QComboBox()
+        self.cb_view.addItem("Month - the whole month", "month")
+        self.cb_view.addItem("Week - seven days with more room", "week")
+        place.form.addRow("Calendar view", self.cb_view)
+
         self.cb_screen = QComboBox()
         from PyQt6.QtWidgets import QApplication
         for i, s in enumerate(QApplication.screens()):
@@ -258,11 +316,14 @@ class SettingsWindow(QDialog):
         self.cb_desktop_only = QCheckBox("Keep it on the desktop, behind other apps")
         self.cb_edge_snap = QCheckBox("Snap to screen edges when I drag it")
         self.cb_fade_in = QCheckBox("Fade in when it appears")
-        self.cb_wall_click = QCheckBox("Let me click days on the full wallpaper")
+        self.cb_startup = QCheckBox("Start the app when I sign in to Windows")
+        if not startup_available():
+            self.cb_startup.setEnabled(False)
+            self.cb_startup.setText("Start the app when I sign in (Windows only)")
         behave.form.addRow(self.cb_desktop_only)
         behave.form.addRow(self.cb_edge_snap)
         behave.form.addRow(self.cb_fade_in)
-        behave.form.addRow(self.cb_wall_click)
+        behave.form.addRow(self.cb_startup)
         v.addWidget(behave)
 
         pos = _section("Position")
@@ -534,8 +595,11 @@ class SettingsWindow(QDialog):
         self.sl_opacity.setValue(int(round(float(c.get("opacity", 0.0)) * 100)))
         self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
         self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
-        self.cb_wall_click.setChecked(bool(c.get("fullwall_clickable", False)))
         self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
+        idx = self.cb_view.findData(c.get("view", "month"))
+        self.cb_view.setCurrentIndex(max(0, idx))
+        if self.cb_startup.isEnabled():
+            self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
         f = c.get("font_family", "Segoe UI")
         if self.cb_font.findText(f) < 0:
             self.cb_font.addItem(f)
@@ -579,22 +643,22 @@ class SettingsWindow(QDialog):
         try:
             from integrations import google_auth as ga
             if not ga.has_client():
-                self.btn_google.setText("Sign in with Google...")
+                self.btn_google.setText("Sign In With Google...")
                 self.lbl_google.setText("Google is not connected yet. The button "
                                         "walks you through the setup.")
             elif os.path.exists(ga.TOKEN_PATH):
-                self.btn_google.setText("Google calendars...")
+                self.btn_google.setText("Google Calendars...")
                 self.lbl_google.setText("Google is connected on this computer. "
                                         "Your calendars are already added. "
                                         "Press the button for more calendars or "
                                         "to sign out.")
             elif ga.uses_app_key():
-                self.btn_google.setText("Sign in with Google...")
+                self.btn_google.setText("Sign In With Google...")
                 self.lbl_google.setText("Not connected. Press the button, choose "
                                         "your account in the browser and press "
                                         "Allow. That is all.")
             else:
-                self.btn_google.setText("Finish Google sign-in...")
+                self.btn_google.setText("Finish Google Sign-In...")
                 self.lbl_google.setText("The key file is saved. Sign in once to "
                                         "finish.")
         except Exception:
@@ -698,8 +762,9 @@ class SettingsWindow(QDialog):
         c["opacity"] = self.sl_opacity.value() / 100.0
         c["edge_snap"] = self.cb_edge_snap.isChecked()
         c["fade_in"] = self.cb_fade_in.isChecked()
-        c["fullwall_clickable"] = self.cb_wall_click.isChecked()
         c["desktop_only"] = self.cb_desktop_only.isChecked()
+        c["view"] = self.cb_view.currentData() or "month"
+        c["start_with_windows"] = self.cb_startup.isChecked()
         c["font_family"] = self.cb_font.currentText() or "Segoe UI"
         c["font_scale"] = float(self.spin_scale.value())
         c["screen_index"] = max(0, self.cb_screen.currentIndex())
@@ -721,6 +786,8 @@ class SettingsWindow(QDialog):
     def _apply(self, quiet=False):
         self.cfg = self.collect()
         save_config(self.cfg)
+        if self.cb_startup.isEnabled():
+            set_startup(self.cb_startup.isChecked())
         if self.on_apply:
             self.on_apply(self.cfg)
         if not quiet:

@@ -12,6 +12,8 @@ from ui.overlay import Overlay
 from ui.settings import SettingsWindow
 from ui.theme import settings_qss, DEFAULT_ACCENT
 from ui.update_checker import UpdateCheckThread, open_release_page
+from ui.whats_new import notes_for
+from ui import startup
 from config import load as load_config, save as save_config
 from version import __version__
 
@@ -57,6 +59,16 @@ def main():
         a = QAction(m, act_layout)
         a.triggered.connect(lambda checked=False, mode=m: ov.set_layout(mode))
         act_layout.addAction(a)
+    act_view = QMenu("View", menu)
+    for label, key in (("Month", "month"), ("Week", "week")):
+        a = QAction(label, act_view)
+        a.triggered.connect(lambda checked=False, v=key: ov.set_view(v))
+        act_view.addAction(a)
+    act_startup = QAction("Start with Windows")
+    act_startup.setCheckable(True)
+    act_startup.setChecked(bool(cfg.get("start_with_windows", False)))
+    act_startup.setEnabled(startup.is_available())
+    act_startup.triggered.connect(lambda checked: _set_startup(ov, checked))
     act_font = QMenu("Font", menu)
     for f in cfg.get("fonts", ["Segoe UI"]):
         a = QAction(f, act_font)
@@ -167,12 +179,14 @@ def main():
     menu.addAction(act_sync)
     menu.addAction(act_show)
     menu.addMenu(act_layout)
+    menu.addMenu(act_view)
     menu.addMenu(act_font)
     menu.addMenu(act_color)
     menu.addAction(act_clock)
     menu.addAction(act_grad)
     menu.addAction(act_screen)
     menu.addAction(act_desktop)
+    menu.addAction(act_startup)
     menu.addSeparator()
     menu.addAction(act_quit)
     tray.setContextMenu(menu)
@@ -197,6 +211,22 @@ def main():
     _startup_timer.setSingleShot(True)
     _startup_timer.timeout.connect(lambda: check_for_updates(manual=False))
     _startup_timer.start(5000)
+
+    def show_whats_new():
+        """One small box after an update, then remember the version."""
+        from PyQt6.QtWidgets import QMessageBox
+        current = load_config()
+        last = current.get("last_run_version") or ""
+        lines = notes_for(__version__)
+        if last and last != __version__ and lines:
+            QMessageBox.information(
+                ov, "What is new in " + __version__,
+                "Desktop Calendar updated from {} to {}.\n\n".format(last, __version__)
+                + "\n".join("- " + line for line in lines))
+        current["last_run_version"] = __version__
+        save_config(current)
+
+    QTimer.singleShot(2500, show_whats_new)
 
     sys.exit(app.exec())
 
@@ -229,6 +259,12 @@ def _set_auto_text(ov, on):
     if hasattr(ov, "_sample_ink"):
         ov._sample_ink()
     ov.update()
+
+
+def _set_startup(ov, on):
+    started = startup.set_enabled(on)
+    ov.cfg["start_with_windows"] = bool(on) if started else startup.is_enabled()
+    save_config(ov.cfg)
 
 
 def _set_gradient(ov, on):
