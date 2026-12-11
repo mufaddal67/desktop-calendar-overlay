@@ -1,6 +1,10 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.1": [
+        "A new tick box in Settings, Placement: keep the desktop icons in "
+        "front of the calendar in full wall.",
+    ],
     "1.2.0": [
         "Full wall is a normal window again: you can click days and drag the "
         "clock in it.",

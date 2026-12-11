@@ -3,6 +3,15 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.1
+
+- A new tick box in Settings, Placement: `Keep The Desktop Icons In Front Of
+  It`. In full wall the desktop icons sit in front of the calendar, so they
+  stay visible and clickable. The calendar still takes a click on its days, and
+  it still covers the wallpaper. Off by default.
+- The start-up entry was tested: ticking the box writes the entry, and unticking
+  it removes the entry.
+
 ## 1.2.0
 
 - Full wall works again. It was a window inside a Windows wallpaper layer, and

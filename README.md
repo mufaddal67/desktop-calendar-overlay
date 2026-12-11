@@ -50,8 +50,9 @@ the left. Pick a part and it opens in the same window; `Main settings` takes you
 back.
 
 - **Placement**: corner card, full wallpaper or tray only; month view or week
-  view; which screen; stay on the desktop behind other apps; edge snap; fade in;
-  start with Windows; put it back in the corner.
+  view; which screen; stay on the desktop behind other apps; keep the desktop
+  icons in front of it (full wallpaper); edge snap; fade in; start with Windows;
+  put it back in the corner.
 - **Clock**: show the clock, 24-hour or 12-hour time, drag the clock, reset its
   position.
 - **Colours**: the paper panel (off by default), panel strength and its two

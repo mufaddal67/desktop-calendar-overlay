@@ -31,6 +31,7 @@ DEFAULTS = {
     "screen_index": 0,
     "fade_in": True,
     "desktop_only": True,         # keep the calendar on the desktop, behind apps
+    "keep_icons_on_top": False,   # full wallpaper: leave the desktop icons in front
     "google_calendar_id": "primary",
     "sync_interval_minutes": 15,
     "dedupe_sync": True,          # remove duplicates from many calendars

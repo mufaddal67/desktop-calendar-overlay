@@ -415,11 +415,19 @@ class Overlay(QWidget):
             return
         if self._dragging_window or self._press_global is not None:
             return
+        self._settle_layer()
+
+    def _settle_layer(self):
+        """Send the window behind other apps, and below the icons if asked."""
         try:
-            from win.desktop_parent import keep_at_bottom
-            keep_at_bottom(int(self.winId()))
+            from win.desktop_parent import keep_at_bottom, keep_below_icons
         except Exception:
-            pass
+            return
+        hwnd = int(self.winId())
+        if self.layout_mode == "fullwall" and self.cfg.get("keep_icons_on_top"):
+            if keep_below_icons(hwnd):
+                return
+        keep_at_bottom(hwnd)
 
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
@@ -565,14 +573,11 @@ class Overlay(QWidget):
         if self._dialog_open or time.time() < self._quiet_until:
             return
         if sys.platform == "win32":
-            try:
-                from win.desktop_parent import (keep_at_bottom,
-                                                desktop_is_foreground)
-            except Exception:
-                return
             # Always keep it at the bottom. Being at the bottom does not stop
-            # clicks; it only stops the widget covering other apps.
-            keep_at_bottom(int(self.winId()))
+            # clicks; it only stops the widget covering other apps. When the
+            # user wants the desktop icons in front, it goes one step lower,
+            # just under the icon window.
+            self._settle_layer()
             if self.layout_mode == "fullwall" and not self.isFullScreen():
                 self.showFullScreen()
 

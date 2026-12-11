@@ -184,6 +184,44 @@ def keep_at_bottom(hwnd):
         pass
 
 
+def icon_host():
+    """The top-level window that draws the desktop icons, or None."""
+    progman = FindWindow("Progman", None)
+    if progman and FindWindowEx(progman, None, "SHELLDLL_DefView", None):
+        return wintypes.HWND(progman)
+    holder = []
+
+    def enum_cb(hwnd, _):
+        if FindWindowEx(hwnd, None, "SHELLDLL_DefView", None):
+            holder.append(hwnd)
+            return False
+        return True
+
+    try:
+        user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
+    except Exception:
+        return None
+    return wintypes.HWND(holder[0]) if holder else None
+
+
+def keep_below_icons(hwnd):
+    """Put the window just under the desktop icons, so the icons stay in front.
+
+    The window stays a normal window, so clicks still reach it; only the
+    stacking order changes. It still covers the wallpaper.
+    """
+    if not hwnd:
+        return False
+    host = icon_host()
+    if not host:
+        return False
+    try:
+        return bool(SetWindowPos(wintypes.HWND(hwnd), host, 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
+    except Exception:
+        return False
+
+
 def desktop_is_foreground():
     """True when the desktop itself (or an empty shell area) is in front."""
     try:

@@ -320,7 +320,12 @@ class SettingsWindow(QDialog):
         if not startup_available():
             self.cb_startup.setEnabled(False)
             self.cb_startup.setText("Start the app when I sign in (Windows only)")
+        self.cb_icons_on_top = QCheckBox("Keep the desktop icons in front of it")
+        self.cb_icons_on_top.setToolTip(
+            "Full wallpaper only. The icons stay on top of the calendar. "
+            "The calendar still takes clicks on its days.")
         behave.form.addRow(self.cb_desktop_only)
+        behave.form.addRow(self.cb_icons_on_top)
         behave.form.addRow(self.cb_edge_snap)
         behave.form.addRow(self.cb_fade_in)
         behave.form.addRow(self.cb_startup)
@@ -596,6 +601,7 @@ class SettingsWindow(QDialog):
         self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
         self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
         self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
+        self.cb_icons_on_top.setChecked(bool(c.get("keep_icons_on_top", False)))
         idx = self.cb_view.findData(c.get("view", "month"))
         self.cb_view.setCurrentIndex(max(0, idx))
         if self.cb_startup.isEnabled():
@@ -763,6 +769,7 @@ class SettingsWindow(QDialog):
         c["edge_snap"] = self.cb_edge_snap.isChecked()
         c["fade_in"] = self.cb_fade_in.isChecked()
         c["desktop_only"] = self.cb_desktop_only.isChecked()
+        c["keep_icons_on_top"] = self.cb_icons_on_top.isChecked()
         c["view"] = self.cb_view.currentData() or "month"
         c["start_with_windows"] = self.cb_startup.isChecked()
         c["font_family"] = self.cb_font.currentText() or "Segoe UI"
