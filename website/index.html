@@ -4,27 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Desktop Calendar — Your schedule, on your wallpaper</title>
-  <meta name="description" content="A lightweight desktop calendar that lives on your wallpaper. Sync Google, Outlook and iCal calendars. Windows and macOS." />
+  <meta name="description" content="A lightweight desktop calendar that lives on your wallpaper. Sync Google Calendar. Windows and macOS." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Animated background -->
-  <div class="bg-mesh" aria-hidden="true">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-    <div class="grid-overlay"></div>
-  </div>
+  <!-- Background -->
+  <div class="bg" aria-hidden="true"></div>
 
   <!-- Navbar -->
   <nav class="navbar" id="navbar">
     <div class="nav-inner">
       <a href="#" class="logo">
-        <span class="logo-icon">📅</span>
-        <span class="logo-text">Desktop Calendar</span>
+        <span class="logo-icon">D</span>
+        <span>Desktop Calendar</span>
       </a>
       <div class="nav-links">
         <a href="#features">Features</a>
@@ -32,7 +27,7 @@
         <a href="#download">Download</a>
         <a href="privacy.html">Privacy</a>
         <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener" class="nav-gh">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
         </a>
       </div>
       <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
@@ -59,19 +54,18 @@
       </div>
       <h1 class="hero-title reveal">
         Your schedule,<br />
-        <span class="gradient-text">painted on your wallpaper.</span>
+        <span class="accent">on your wallpaper.</span>
       </h1>
       <p class="hero-sub reveal">
         A lightweight desktop calendar that lives behind your apps.
-        Sync Google, Outlook and iCal. Click a day to plan. Never miss a meeting again.
+        Sync Google Calendar. Click a day to plan. Never miss a meeting.
       </p>
       <div class="hero-cta reveal">
         <a href="#download" class="btn btn-primary">
-          <span>Download now</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download
         </a>
         <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener" class="btn btn-ghost">
-          View on GitHub
+          View source
         </a>
       </div>
       <div class="hero-stats reveal">
@@ -81,8 +75,8 @@
         </div>
         <div class="stat-divider"></div>
         <div class="stat">
-          <span class="stat-num">3</span>
-          <span class="stat-label">Calendar sources</span>
+          <span class="stat-num">1</span>
+          <span class="stat-label">Calendar source</span>
         </div>
         <div class="stat-divider"></div>
         <div class="stat">
@@ -107,18 +101,12 @@
               <div class="mc day">29</div><div class="mc day">30</div><div class="mc day">31</div>
             </div>
             <div class="mockup-events">
-              <div class="me"><span class="me-dot" style="background:#7aa2f7"></span>Team standup — 9:00 AM</div>
-              <div class="me"><span class="me-dot" style="background:#9ece6a"></span>Lunch with Sarah — 12:30 PM</div>
-              <div class="me"><span class="me-dot" style="background:#e0af68"></span>Project review — 3:00 PM</div>
+              <div class="me"><span class="me-dot" style="background:#818cf8"></span>Team standup — 9:00 AM</div>
+              <div class="me"><span class="me-dot" style="background:#34d399"></span>Lunch with Sarah — 12:30 PM</div>
+              <div class="me"><span class="me-dot" style="background:#fbbf24"></span>Project review — 3:00 PM</div>
             </div>
           </div>
         </div>
-      </div>
-      <div class="float-card fc-1">
-        <span>🔔</span> Meeting in 15 min
-      </div>
-      <div class="float-card fc-2">
-        <span>✅</span> Synced
       </div>
     </div>
   </header>
@@ -128,37 +116,37 @@
     <div class="container">
       <div class="section-head reveal">
         <span class="section-tag">Features</span>
-        <h2>Everything you need.<br /><span class="gradient-text">Nothing you don't.</span></h2>
+        <h2>Everything you need.<br />Nothing you don't.</h2>
         <p>Built for people who want their calendar visible without opening another app.</p>
       </div>
       <div class="features-grid">
-        <div class="feature-card glass reveal">
-          <div class="feature-icon">🖥️</div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">1</div>
           <h3>Lives on your desktop</h3>
-          <p>Sits behind your apps as wallpaper, or in a corner, or in the tray. Always there, never in the way.</p>
+          <p>Sits behind your apps as wallpaper, in a corner, or in the tray. Always there, never in the way.</p>
         </div>
-        <div class="feature-card glass reveal">
-          <div class="feature-icon">🔄</div>
-          <h3>Multi-calendar sync</h3>
-          <p>Google, Outlook, and iCal feeds together. Duplicates are removed automatically.</p>
+        <div class="feature-card reveal">
+          <div class="feature-icon">2</div>
+          <h3>Google Calendar sync</h3>
+          <p>Sign in with Google. All your calendars appear at once. Duplicates are removed.</p>
         </div>
-        <div class="feature-card glass reveal">
-          <div class="feature-icon">🖱️</div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">3</div>
           <h3>Click to plan</h3>
           <p>Click any day to fill or cancel it. Right-click the tray icon for settings.</p>
         </div>
-        <div class="feature-card glass reveal">
-          <div class="feature-icon">🎨</div>
-          <h3>Fully customizable</h3>
+        <div class="feature-card reveal">
+          <div class="feature-icon">4</div>
+          <h3>Customizable</h3>
           <p>Pick colors, fonts, opacity, and layouts. Make it yours.</p>
         </div>
-        <div class="feature-card glass reveal">
-          <div class="feature-icon">🔒</div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">5</div>
           <h3>Private by design</h3>
-          <p>Your data stays on your computer. No cloud, no tracking, no accounts required.</p>
+          <p>Your data stays on your computer. No cloud, no tracking.</p>
         </div>
-        <div class="feature-card glass reveal">
-          <div class="feature-icon">⚡</div>
+        <div class="feature-card reveal">
+          <div class="feature-icon">6</div>
           <h3>Lightweight</h3>
           <p>Small footprint. Starts in seconds. Won't slow your machine down.</p>
         </div>
@@ -171,7 +159,7 @@
     <div class="container">
       <div class="section-head reveal">
         <span class="section-tag">How it works</span>
-        <h2>Three steps to <span class="gradient-text">your wallpaper calendar.</span></h2>
+        <h2>Three steps to your wallpaper calendar.</h2>
       </div>
       <div class="steps">
         <div class="step reveal">
@@ -186,7 +174,7 @@
           <div class="step-num">02</div>
           <div class="step-body">
             <h3>Connect calendars</h3>
-            <p>Sign in with Google, paste an Outlook link, or add an .ics file. All calendars appear at once.</p>
+            <p>Sign in with Google. All calendars appear at once.</p>
           </div>
         </div>
         <div class="step-line"></div>
@@ -206,18 +194,18 @@
     <div class="container">
       <div class="section-head reveal">
         <span class="section-tag">Download</span>
-        <h2>Get started <span class="gradient-text">in seconds.</span></h2>
+        <h2>Get started in seconds.</h2>
         <p>Free and open source. No sign-up required.</p>
       </div>
       <div class="download-cards">
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" class="download-card glass reveal">
-          <div class="dc-icon">🪟</div>
+        <a href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" class="download-card reveal">
+          <div class="dc-icon">W</div>
           <h3>Windows</h3>
           <p>Windows 10 / 11</p>
           <span class="dc-btn">Download .exe</span>
         </a>
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" class="download-card glass reveal">
-          <div class="dc-icon">🍎</div>
+        <a href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" class="download-card reveal">
+          <div class="dc-icon">M</div>
           <h3>macOS</h3>
           <p>macOS 12+</p>
           <span class="dc-btn">Download .app</span>
@@ -233,7 +221,7 @@
   <footer class="footer">
     <div class="container footer-inner">
       <div class="footer-brand">
-        <span class="logo-icon">📅</span>
+        <span class="logo-icon">D</span>
         <span>Desktop Calendar</span>
       </div>
       <div class="footer-links">

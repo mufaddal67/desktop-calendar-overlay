@@ -13,43 +13,30 @@ const menuToggle = document.getElementById('menuToggle');
 const mobileMenu = document.getElementById('mobileMenu');
 menuToggle.addEventListener('click', () => {
   mobileMenu.classList.toggle('open');
-  menuToggle.classList.toggle('active');
 });
-// Close mobile menu on link click
 mobileMenu.querySelectorAll('a').forEach(link => {
   link.addEventListener('click', () => {
     mobileMenu.classList.remove('open');
-    menuToggle.classList.remove('active');
   });
 });
 
-// Scroll reveal animation
+// Scroll reveal
 const revealElements = document.querySelectorAll('.reveal');
 const revealObserver = new IntersectionObserver((entries) => {
   entries.forEach(entry => {
     if (entry.isIntersecting) {
       entry.target.classList.add('visible');
+      revealObserver.unobserve(entry.target);
     }
   });
 }, {
   threshold: 0.1,
-  rootMargin: '0px 0px -50px 0px'
+  rootMargin: '0px 0px -40px 0px'
 });
 revealElements.forEach(el => revealObserver.observe(el));
 
-// Smooth parallax on hero visual
-const heroVisual = document.querySelector('.hero-visual');
-if (heroVisual) {
-  window.addEventListener('scroll', () => {
-    const scrolled = window.scrollY;
-    if (scrolled < window.innerHeight) {
-      heroVisual.style.transform = `translateY(${scrolled * 0.15}px)`;
-    }
-  });
-}
-
 // Animated counter for stats
-function animateCounter(el, target, duration = 1500) {
+function animateCounter(el, target, duration = 1200) {
   let start = 0;
   const startTime = performance.now();
   function update(currentTime) {
@@ -74,20 +61,3 @@ const statsObserver = new IntersectionObserver((entries) => {
   });
 }, { threshold: 0.5 });
 statNums.forEach(el => statsObserver.observe(el));
-
-// Tilt effect on feature cards
-document.querySelectorAll('.feature-card').forEach(card => {
-  card.addEventListener('mousemove', (e) => {
-    const rect = card.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-    const rotateX = (y - centerY) / 20;
-    const rotateY = (centerX - x) / 20;
-    card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-4px)`;
-  });
-  card.addEventListener('mouseleave', () => {
-    card.style.transform = '';
-  });
-});
