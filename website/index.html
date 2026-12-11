@@ -3,233 +3,510 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Desktop Calendar — Your schedule, on your wallpaper</title>
-  <meta name="description" content="A lightweight desktop calendar that lives on your wallpaper. Sync Google Calendar. Windows and macOS." />
+  <title>Desktop Calendar — Your month, always in sight</title>
+  <meta name="description" content="Desktop Calendar puts your Google calendars on your desktop wallpaper. Three layouts, click-to-plan, free and open source. Windows and macOS." />
+  <meta name="theme-color" content="#f3efe6" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Background -->
-  <div class="bg" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
 
-  <!-- Navbar -->
-  <nav class="navbar" id="navbar">
-    <div class="nav-inner">
-      <a href="#" class="logo">
-        <span class="logo-icon">D</span>
-        <span>Desktop Calendar</span>
+  <!-- ===== Nav ===== -->
+  <header class="nav" id="nav">
+    <div class="nav-in">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </span>
+        <span class="brand-name">Desktop Calendar</span>
       </a>
-      <div class="nav-links">
-        <a href="#features">Features</a>
+
+      <nav class="nav-links" aria-label="Main">
         <a href="#how">How it works</a>
+        <a href="#layouts">Layouts</a>
+        <a href="#details">Features</a>
         <a href="#download">Download</a>
-        <a href="privacy.html">Privacy</a>
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener" class="nav-gh">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-        </a>
-      </div>
-      <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
-        <span></span><span></span><span></span>
-      </button>
-    </div>
-  </nav>
+      </nav>
 
-  <!-- Mobile menu -->
-  <div class="mobile-menu" id="mobileMenu">
-    <a href="#features">Features</a>
-    <a href="#how">How it works</a>
-    <a href="#download">Download</a>
-    <a href="privacy.html">Privacy</a>
-    <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">GitHub</a>
-  </div>
-
-  <!-- Hero -->
-  <header class="hero">
-    <div class="hero-content">
-      <div class="badge reveal">
-        <span class="badge-dot"></span>
-        Free &amp; open source
-      </div>
-      <h1 class="hero-title reveal">
-        Your schedule,<br />
-        <span class="accent">on your wallpaper.</span>
-      </h1>
-      <p class="hero-sub reveal">
-        A lightweight desktop calendar that lives behind your apps.
-        Sync Google Calendar. Click a day to plan. Never miss a meeting.
-      </p>
-      <div class="hero-cta reveal">
-        <a href="#download" class="btn btn-primary">
-          Download
+      <div class="nav-end">
+        <a class="icon-link" href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener" aria-label="GitHub repository">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .8A11.2 11.2 0 0 0 .8 12c0 4.95 3.2 9.15 7.65 10.63.56.1.77-.24.77-.54v-1.9c-3.12.68-3.78-.87-3.78-.87-.51-1.3-1.25-1.64-1.25-1.64-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.72.39-1.22.71-1.5-2.49-.28-5.11-1.25-5.11-5.55 0-1.23.44-2.23 1.16-3.02-.12-.28-.5-1.43.11-2.98 0 0 .94-.3 3.08 1.15a10.6 10.6 0 0 1 5.61 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.55.23 2.7.11 2.98.72.79 1.16 1.79 1.16 3.02 0 4.31-2.63 5.27-5.13 5.54.4.35.76 1.03.76 2.08v3.08c0 .3.2.65.78.54A11.2 11.2 0 0 0 23.2 12A11.2 11.2 0 0 0 12 .8Z"/></svg>
         </a>
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener" class="btn btn-ghost">
-          View source
-        </a>
-      </div>
-      <div class="hero-stats reveal">
-        <div class="stat">
-          <span class="stat-num">3</span>
-          <span class="stat-label">Layouts</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat">
-          <span class="stat-num">1</span>
-          <span class="stat-label">Calendar source</span>
-        </div>
-        <div class="stat-divider"></div>
-        <div class="stat">
-          <span class="stat-num">0</span>
-          <span class="stat-label">Cost</span>
-        </div>
+        <a class="btn btn-dark btn-sm" href="#download" data-download-link>Download</a>
+        <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false">
+          <span></span><span></span>
+        </button>
       </div>
     </div>
-    <div class="hero-visual reveal">
-      <div class="mockup">
-        <div class="mockup-bar">
-          <span></span><span></span><span></span>
-        </div>
-        <div class="mockup-body">
-          <div class="mockup-cal">
-            <div class="mockup-header">December 2026</div>
-            <div class="mockup-grid">
-              <div class="mc day">1</div><div class="mc day">2</div><div class="mc day">3</div><div class="mc day">4</div><div class="mc day">5</div><div class="mc day">6</div><div class="mc day">7</div>
-              <div class="mc day">8</div><div class="mc day">9</div><div class="mc day">10</div><div class="mc day">11</div><div class="mc day active">12</div><div class="mc day">13</div><div class="mc day">14</div>
-              <div class="mc day has-event">15</div><div class="mc day">16</div><div class="mc day">17</div><div class="mc day">18</div><div class="mc day">19</div><div class="mc day">20</div><div class="mc day">21</div>
-              <div class="mc day">22</div><div class="mc day">23</div><div class="mc day has-event">24</div><div class="mc day">25</div><div class="mc day">26</div><div class="mc day">27</div><div class="mc day">28</div>
-              <div class="mc day">29</div><div class="mc day">30</div><div class="mc day">31</div>
-            </div>
-            <div class="mockup-events">
-              <div class="me"><span class="me-dot" style="background:#818cf8"></span>Team standup — 9:00 AM</div>
-              <div class="me"><span class="me-dot" style="background:#34d399"></span>Lunch with Sarah — 12:30 PM</div>
-              <div class="me"><span class="me-dot" style="background:#fbbf24"></span>Project review — 3:00 PM</div>
-            </div>
-          </div>
-        </div>
-      </div>
+    <div class="mobile-nav" id="mobileNav">
+      <a href="#how">How it works</a>
+      <a href="#layouts">Layouts</a>
+      <a href="#details">Features</a>
+      <a href="#download">Download</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
 
-  <!-- Features -->
-  <section class="section" id="features">
-    <div class="container">
-      <div class="section-head reveal">
-        <span class="section-tag">Features</span>
-        <h2>Everything you need.<br />Nothing you don't.</h2>
-        <p>Built for people who want their calendar visible without opening another app.</p>
-      </div>
-      <div class="features-grid">
-        <div class="feature-card reveal">
-          <div class="feature-icon">1</div>
-          <h3>Lives on your desktop</h3>
-          <p>Sits behind your apps as wallpaper, in a corner, or in the tray. Always there, never in the way.</p>
+  <main>
+    <!-- ===== Hero ===== -->
+    <section class="hero">
+      <div class="ruled" aria-hidden="true"></div>
+      <div class="wrap hero-in">
+        <div class="hero-copy">
+          <p class="eyebrow" data-reveal>
+            <span class="pulse" aria-hidden="true"></span>
+            Windows &amp; macOS · Free and open source
+          </p>
+          <h1 data-reveal style="--d:60ms">
+            Your month,<br />always <em>in sight</em>.
+          </h1>
+          <p class="lede" data-reveal style="--d:120ms">
+            Desktop Calendar draws your schedule onto your wallpaper. It lives
+            behind your windows, so your day is always there — no extra tab, no
+            extra window, no app to open.
+          </p>
+          <div class="hero-cta" data-reveal style="--d:180ms">
+            <a class="btn btn-dark" href="#download" data-download-link>
+              <span data-download-label>Download for Windows</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 4v13m0 0 5-5m-5 5-5-5M5 20h14"/></svg>
+            </a>
+            <a class="btn btn-ghost" href="#how">See how it works</a>
+          </div>
+          <dl class="hero-meta" data-reveal style="--d:240ms">
+            <div><dt>Version</dt><dd>1.0.0</dd></div>
+            <div><dt>Layouts</dt><dd>Three</dd></div>
+            <div><dt>Google access</dt><dd>Read only</dd></div>
+            <div><dt>Accounts needed</dt><dd>None</dd></div>
+          </dl>
         </div>
-        <div class="feature-card reveal">
-          <div class="feature-icon">2</div>
-          <h3>Google Calendar sync</h3>
-          <p>Sign in with Google. All your calendars appear at once. Duplicates are removed.</p>
-        </div>
-        <div class="feature-card reveal">
-          <div class="feature-icon">3</div>
-          <h3>Click to plan</h3>
-          <p>Click any day to fill or cancel it. Right-click the tray icon for settings.</p>
-        </div>
-        <div class="feature-card reveal">
-          <div class="feature-icon">4</div>
-          <h3>Customizable</h3>
-          <p>Pick colors, fonts, opacity, and layouts. Make it yours.</p>
-        </div>
-        <div class="feature-card reveal">
-          <div class="feature-icon">5</div>
-          <h3>Private by design</h3>
-          <p>Your data stays on your computer. No cloud, no tracking.</p>
-        </div>
-        <div class="feature-card reveal">
-          <div class="feature-icon">6</div>
-          <h3>Lightweight</h3>
-          <p>Small footprint. Starts in seconds. Won't slow your machine down.</p>
-        </div>
-      </div>
-    </div>
-  </section>
 
-  <!-- How it works -->
-  <section class="section" id="how">
-    <div class="container">
-      <div class="section-head reveal">
-        <span class="section-tag">How it works</span>
-        <h2>Three steps to your wallpaper calendar.</h2>
+        <figure class="hero-visual" data-reveal style="--d:200ms">
+          <div class="window" data-layout="corner">
+            <div class="window-bar">
+              <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+              <span class="window-url">Desktop</span>
+            </div>
+            <div class="wallpaper">
+              <span class="orb o1"></span>
+              <span class="orb o2"></span>
+              <span class="orb o3"></span>
+              <div class="cal" data-cal data-month="2026-12"></div>
+              <div class="traybar"><span></span><span></span><span></span><span class="tray-calendar"></span><span class="tray-clock">9:41</span></div>
+            </div>
+          </div>
+          <figcaption>Corner layout on the desktop layer</figcaption>
+        </figure>
       </div>
-      <div class="steps">
-        <div class="step reveal">
-          <div class="step-num">01</div>
-          <div class="step-body">
-            <h3>Download and run</h3>
-            <p>Grab the app for your system. No install wizard. Just open and go.</p>
+      <div class="hero-foot">
+        <div class="wrap hero-foot-in">
+          <p>Works with Google Calendar and any iCal link or file.</p>
+          <p class="mono">No servers · No tracking · No sign-up</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Why ===== -->
+    <section class="section why" id="why">
+      <div class="wrap why-in">
+        <div class="side-label" data-reveal>
+          <span class="num">01</span>
+          <span>The idea</span>
+        </div>
+        <div class="why-copy">
+          <h2 class="h2" data-reveal>You open the calendar tab <em>twenty times</em> a day. Then you close it again.</h2>
+          <p data-reveal style="--d:80ms">
+            Your schedule should be part of your desk, not a page you have to
+            find. Desktop Calendar sits on the desktop layer itself — behind
+            your editor, your browser, your chat app. Look at your wallpaper and
+            the month is already there.
+          </p>
+          <p data-reveal style="--d:140ms">
+            It does not float over your work. It does not steal focus. It does
+            not ask for attention. It waits on the one surface your eyes already
+            pass a hundred times a day.
+          </p>
+          <ul class="ticks" data-reveal style="--d:200ms">
+            <li>Stays behind other windows, by default</li>
+            <li>Repaints only when the desktop is visible</li>
+            <li>One sign-in, then all your calendars arrive</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Layouts ===== -->
+    <section class="section-dark" id="layouts">
+      <div class="wrap">
+        <div class="sec-head" data-reveal>
+          <span class="kicker">02 — Layouts</span>
+          <h2 class="h2 on-dark">Three ways to keep the month in view.</h2>
+          <p>Pick the one that matches how you work. You can change it at any time from the tray menu.</p>
+        </div>
+
+        <div class="layout-stage" data-reveal>
+          <div class="layout-tabs" role="tablist" aria-label="Layout previews">
+            <button class="layout-tab is-on" role="tab" aria-selected="true" data-layout-tab="corner">Corner</button>
+            <button class="layout-tab" role="tab" aria-selected="false" data-layout-tab="fullwall">Full wall</button>
+            <button class="layout-tab" role="tab" aria-selected="false" data-layout-tab="tray">Tray</button>
+          </div>
+
+          <div class="stage">
+            <div class="window window-dark" data-layout="corner" data-stage-window>
+              <div class="window-bar">
+                <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+                <span class="window-url">Desktop</span>
+              </div>
+              <div class="wallpaper">
+                <span class="orb o1"></span>
+                <span class="orb o2"></span>
+                <span class="orb o3"></span>
+                <div class="cal" data-cal data-month="2026-12"></div>
+                <div class="traybar"><span></span><span></span><span></span><span class="tray-calendar"></span><span class="tray-clock">9:41</span></div>
+              </div>
+            </div>
+
+            <div class="stage-copy">
+              <div class="stage-panel is-on" data-layout-panel="corner">
+                <h3>Corner</h3>
+                <p>A compact month view in the top-right corner. Drag it anywhere on the desktop; it snaps to the screen edges when you let go.</p>
+                <ul class="specs">
+                  <li><span>Size</span><b>340 × 380 px</b></li>
+                  <li><span>Position</span><b>Drag, or snap to an edge</b></li>
+                  <li><span>Best for</span><b>One screen, always visible</b></li>
+                </ul>
+              </div>
+              <div class="stage-panel" data-layout-panel="fullwall">
+                <h3>Full wall</h3>
+                <p>The whole month, stretched across your wallpaper. Every day gets room for coloured event blocks, so a busy week is easy to read at a glance.</p>
+                <ul class="specs">
+                  <li><span>Size</span><b>Whole screen</b></li>
+                  <li><span>Shows</span><b>Event titles inside each day</b></li>
+                  <li><span>Best for</span><b>Big monitors and overview</b></li>
+                </ul>
+              </div>
+              <div class="stage-panel" data-layout-panel="tray">
+                <h3>Tray</h3>
+                <p>Hidden until you ask for it. A small calendar icon sits near the clock; click it and the month appears, click it again and it goes away.</p>
+                <ul class="specs">
+                  <li><span>Size</span><b>Same as corner</b></li>
+                  <li><span>Toggle</span><b>Left-click the tray icon</b></li>
+                  <li><span>Best for</span><b>Clean wallpaper, on demand</b></li>
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="step-line"></div>
-        <div class="step reveal">
-          <div class="step-num">02</div>
-          <div class="step-body">
-            <h3>Connect calendars</h3>
-            <p>Sign in with Google. All calendars appear at once.</p>
+      </div>
+    </section>
+
+    <!-- ===== How it works ===== -->
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="sec-head" data-reveal>
+          <span class="kicker">03 — Set up</span>
+          <h2 class="h2">Three minutes, and you are done.</h2>
+          <p>No installer. No account to create. No email to confirm.</p>
+        </div>
+
+        <ol class="steps">
+          <li class="step" data-reveal>
+            <span class="step-n">01</span>
+            <div class="step-body">
+              <h3>Download the file for your system</h3>
+              <p>Windows gets one <code>.exe</code>. macOS gets a <code>.app</code> in a zip. Both are self-contained builds — Python is already inside.</p>
+            </div>
+            <div class="step-art">
+              <div class="file-card">
+                <span class="file-ico win">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.6 10.6 4.5v7H3zM11.7 4.3 21 3v8.5h-9.3zM3 12.7h7.6v7L3 18.5zM11.7 12.7H21V21l-9.3-1.3z"/></svg>
+                </span>
+                <span class="file-txt">
+                  <b>DesktopCalendar-Windows.exe</b>
+                  <i>62 MB · signed build</i>
+                </span>
+              </div>
+              <div class="file-progress"><span></span></div>
+            </div>
+          </li>
+
+          <li class="step" data-reveal style="--d:80ms">
+            <span class="step-n">02</span>
+            <div class="step-body">
+              <h3>Sign in with Google, one time</h3>
+              <p>Your browser opens. You choose an account and allow read-only access. The app then adds every calendar you own — no ticking boxes.</p>
+            </div>
+            <div class="step-art">
+              <div class="consent">
+                <div class="consent-top">
+                  <span class="g-mark" aria-hidden="true">G</span>
+                  <b>Sign in with Google</b>
+                </div>
+                <div class="consent-row">
+                  <span class="avatar-sm"></span>
+                  <span><b>you@gmail.com</b><i>Desktop Calendar</i></span>
+                </div>
+                <div class="consent-scope">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 10h17M8 3v3.5M16 3v3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                  <span>See your calendar events</span>
+                  <em>read only</em>
+                </div>
+                <div class="consent-btn">Allow</div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step" data-reveal style="--d:160ms">
+            <span class="step-n">03</span>
+            <div class="step-body">
+              <h3>Make it look like yours</h3>
+              <p>Right-click the tray icon and open Settings. Choose a layout, colours, font, opacity and the calendars you want on the wall.</p>
+            </div>
+            <div class="step-art">
+              <div class="mini-settings">
+                <div class="ms-head">Settings</div>
+                <div class="ms-row"><span>Layout</span><span class="seg"><i class="on">Corner</i><i>Wall</i></span></div>
+                <div class="ms-row"><span>Opacity</span><span class="slider"><i style="width:72%"></i></span></div>
+                <div class="ms-row"><span>Accent</span><span class="swatches"><i style="background:#c1442e"></i><i style="background:#3f5d4b"></i><i style="background:#2f5d8a"></i><i style="background:#8a6a2f"></i></span></div>
+              </div>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===== Details ===== -->
+    <section class="section details" id="details">
+      <div class="wrap">
+        <div class="sec-head left" data-reveal>
+          <span class="kicker">04 — In detail</span>
+          <h2 class="h2">What it actually does.</h2>
+        </div>
+
+        <!-- Row 1 -->
+        <div class="row">
+          <div class="row-text" data-reveal>
+            <span class="row-kicker">Planning</span>
+            <h3>Click a day. Type the plan.</h3>
+            <p>Click any day on the wallpaper and a wide panel opens for that day. Add a title and a time, choose a colour, and press Add. Tick a task to mark it done. Delete it when it is finished.</p>
+            <ul class="ticks">
+              <li>Times like <code>09:30</code>, or none at all</li>
+              <li>Mark done with one tick</li>
+              <li>Edit or delete any task later</li>
+            </ul>
+          </div>
+          <figure class="row-art" data-reveal style="--d:100ms">
+            <div class="daypanel">
+              <div class="dp-head">
+                <span>
+                  <em>Wednesday</em>
+                  <b>16 December</b>
+                </span>
+                <span class="dp-count">4 tasks</span>
+              </div>
+              <ul class="dp-list">
+                <li><span class="tick on">✓</span><span class="dp-time">09:30</span><span class="dp-title done">Team standup</span><span class="dotc" style="background:#3f5d4b"></span></li>
+                <li><span class="tick"></span><span class="dp-time">12:30</span><span class="dp-title">Lunch with Sarah</span><span class="dotc" style="background:#c1442e"></span></li>
+                <li><span class="tick"></span><span class="dp-time">15:00</span><span class="dp-title">Project review</span><span class="dotc" style="background:#2f5d8a"></span></li>
+                <li><span class="tick"></span><span class="dp-time">—</span><span class="dp-title">Dentist, call ahead</span><span class="dotc" style="background:#8a6a2f"></span></li>
+              </ul>
+              <div class="dp-add">
+                <span class="dp-input">Add a task…</span>
+                <span class="dp-timebox">09:30</span>
+                <span class="dp-btn">Add</span>
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <!-- Row 2 -->
+        <div class="row flip">
+          <div class="row-text" data-reveal>
+            <span class="row-kicker">Sync</span>
+            <h3>All your calendars. One month.</h3>
+            <p>Sign in once with Google and the app reads every calendar on the account. Outlook and Apple calendars work too — paste an iCal link or point at an <code>.ics</code> file.</p>
+            <ul class="ticks">
+              <li>Synced every 15 minutes, or on demand</li>
+              <li>Same event from two calendars is kept once</li>
+              <li>A task you wrote yourself always wins</li>
+            </ul>
+          </div>
+          <figure class="row-art" data-reveal style="--d:100ms">
+            <div class="sources">
+              <div class="src-head">
+                <span>Calendars</span>
+                <span class="sync-pill"><i></i>Synced 2 min ago</span>
+              </div>
+              <ul>
+                <li><span class="src-color" style="background:#c1442e"></span><span class="src-name">Personal</span><span class="src-tag">Google</span><span class="switch on"></span></li>
+                <li><span class="src-color" style="background:#3f5d4b"></span><span class="src-name">Work</span><span class="src-tag">Google</span><span class="switch on"></span></li>
+                <li><span class="src-color" style="background:#2f5d8a"></span><span class="src-name">University</span><span class="src-tag">iCal link</span><span class="switch on"></span></li>
+                <li><span class="src-color" style="background:#8a6a2f"></span><span class="src-name">Holidays</span><span class="src-tag">.ics file</span><span class="switch"></span></li>
+              </ul>
+              <div class="src-foot"><span>3 duplicates removed</span><span>127 events</span></div>
+            </div>
+          </figure>
+        </div>
+
+        <!-- Row 3 -->
+        <div class="row">
+          <div class="row-text" data-reveal>
+            <span class="row-kicker">Make it yours</span>
+            <h3>Colours, fonts, and quiet controls.</h3>
+            <p>The settings window is five clear tabs, not a maze. Pick a gradient for the widget, a font that suits your screen, and how strong the background should be.</p>
+            <ul class="ticks">
+              <li>Colour picker, plus a screen dropper</li>
+              <li>Font family and scale</li>
+              <li>Slide it to another monitor from the tray</li>
+            </ul>
+          </div>
+          <figure class="row-art" data-reveal style="--d:100ms">
+            <div class="settings-card">
+              <div class="set-tabs"><span class="on">Clock</span><span>Calendar</span><span>Colours</span><span>Calendars</span><span>Days</span></div>
+              <div class="set-body">
+                <div class="set-row"><label>Gradient</label><span class="switch on"></span></div>
+                <div class="set-row"><label>Background strength</label><span class="slider"><i style="width:38%"></i></span></div>
+                <div class="set-row"><label>Font scale</label><span class="slider"><i style="width:62%"></i></span></div>
+                <div class="set-row"><label>Gradient colours</label><span class="grad-pick"><i style="background:linear-gradient(135deg,#c1442e,#8a6a2f)"></i><i style="background:linear-gradient(135deg,#3f5d4b,#2f5d8a)"></i></span></div>
+                <div class="set-actions"><span class="ghost-btn">Cancel</span><span class="solid-btn">Save</span></div>
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <!-- Row 4 -->
+        <div class="row flip">
+          <div class="row-text" data-reveal>
+            <span class="row-kicker">Under the hood</span>
+            <h3>Light on the machine. Private by default.</h3>
+            <p>The app repaints only while the desktop is visible. There is no server between you and Google, and no analytics code anywhere in the build.</p>
+            <ul class="ticks">
+              <li>Settings and tasks stay in one local file</li>
+              <li>Google token stays on your computer</li>
+              <li>Source code is public on GitHub</li>
+            </ul>
+          </div>
+          <figure class="row-art" data-reveal style="--d:100ms">
+            <div class="spec-grid">
+              <div class="spec"><b>Read only</b><span>Google Calendar scope</span></div>
+              <div class="spec"><b>0</b><span>Servers we run</span></div>
+              <div class="spec"><b>~40 MB</b><span>Memory while idle</span></div>
+              <div class="spec"><b>Local</b><span>Where data is stored</span></div>
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Download ===== -->
+    <section class="section download" id="download">
+      <div class="wrap">
+        <div class="dl-head" data-reveal>
+          <span class="kicker">05 — Download</span>
+          <h2 class="h2">Get it on your desktop.</h2>
+          <p>Free, open source, and about 60 MB. The app checks for new versions when it starts.</p>
+        </div>
+
+        <div class="dl-grid">
+          <a class="dl-card" data-os="win" href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" data-reveal>
+            <span class="dl-badge">Recommended for your computer</span>
+            <span class="dl-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.6 10.6 4.5v7H3zM11.7 4.3 21 3v8.5h-9.3zM3 12.7h7.6v7L3 18.5zM11.7 12.7H21V21l-9.3-1.3z"/></svg>
+            </span>
+            <h3>Windows</h3>
+            <p class="dl-sub">Windows 10 and 11 · 64-bit</p>
+            <span class="dl-file">DesktopCalendar-Windows.exe</span>
+            <span class="dl-btn">Download .exe
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 4v13m0 0 5-5m-5 5-5-5"/></svg>
+            </span>
+          </a>
+
+          <a class="dl-card" data-os="mac" href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" data-reveal style="--d:80ms">
+            <span class="dl-badge">Recommended for your computer</span>
+            <span class="dl-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.3 12.7c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.7.8-3.4.8-.7 0-1.8-.8-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.3 2.9 2.3 1.2 0 1.6-.7 3-.7 1.4 0 1.8.7 3 .7 1.2 0 2-1.1 2.8-2.2.9-1.3 1.3-2.5 1.3-2.6-.1 0-2.5-1-2.6-3.8ZM14.6 5.5c.6-.8 1-1.8.9-2.9-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.8-.9 2.8 1 .1 2-.5 2.7-1.3Z"/></svg>
+            </span>
+            <h3>macOS</h3>
+            <p class="dl-sub">macOS 12 or newer · Apple silicon and Intel</p>
+            <span class="dl-file">DesktopCalendar-macOS.zip</span>
+            <span class="dl-btn">Download .zip
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 4v13m0 0 5-5m-5 5-5-5"/></svg>
+            </span>
+          </a>
+        </div>
+
+        <div class="dl-notes" data-reveal>
+          <div class="note">
+            <h4>First run on Windows</h4>
+            <p>Windows may show a blue “protected your PC” box, because the app is new and not widely downloaded yet. Press <b>More info</b>, then <b>Run anyway</b>.</p>
+          </div>
+          <div class="note">
+            <h4>First run on macOS</h4>
+            <p>The app is not signed with a paid Apple certificate. Right-click the app, choose <b>Open</b>, and confirm once. After that it opens normally.</p>
+          </div>
+          <div class="note">
+            <h4>Updates</h4>
+            <p>The app asks GitHub for the latest release when it starts and shows a small prompt if a newer version exists. On Windows it can install the update by itself and restart.</p>
+          </div>
+          <div class="note">
+            <h4>Prefer the source?</h4>
+            <p>Clone the repository and run <code>python src/main.py</code> with Python 3.9 or newer. Everything the build does is in the repo.</p>
           </div>
         </div>
-        <div class="step-line"></div>
-        <div class="step reveal">
-          <div class="step-num">03</div>
-          <div class="step-body">
-            <h3>Customize and enjoy</h3>
-            <p>Pick a layout, colors, and fonts. Your schedule is now part of your desktop.</p>
-          </div>
+
+        <div class="dl-links" data-reveal>
+          <a class="btn btn-dark" href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener">All releases on GitHub</a>
+          <a class="btn btn-ghost" href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">Read the source</a>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- Download -->
-  <section class="section download-section" id="download">
-    <div class="container">
-      <div class="section-head reveal">
-        <span class="section-tag">Download</span>
-        <h2>Get started in seconds.</h2>
-        <p>Free and open source. No sign-up required.</p>
+    <!-- ===== FAQ ===== -->
+    <section class="section faq" id="faq">
+      <div class="wrap faq-in">
+        <div class="side-label" data-reveal>
+          <span class="num">06</span>
+          <span>Good to know</span>
+        </div>
+        <div class="faq-list">
+          <details data-reveal>
+            <summary>Does it read my email or my files?<span class="plus" aria-hidden="true"></span></summary>
+            <p>No. The app asks Google for one permission only: read your calendar events. It cannot change, create or delete events, and it never sees your password, your email or your files.</p>
+          </details>
+          <details data-reveal>
+            <summary>Where does my data go?<span class="plus" aria-hidden="true"></span></summary>
+            <p>Nowhere. Calendar data, tasks and settings stay in a JSON file on your own computer. There is no account system and no server run by this project. You can read the whole story on the <a href="privacy.html">privacy page</a>.</p>
+          </details>
+          <details data-reveal>
+            <summary>What is the “Google hasn’t verified this app” screen?<span class="plus" aria-hidden="true"></span></summary>
+            <p>It appears while Google reviews the app. Press <b>Advanced</b>, then <b>Go to Desktop Calendar (unsafe)</b>. The warning is about Google’s review status, not about the app’s code, which is public.</p>
+          </details>
+          <details data-reveal>
+            <summary>How do I remove it?<span class="plus" aria-hidden="true"></span></summary>
+            <p>Quit from the tray menu, then delete the file. Settings live in <code>~/.desktop_calendar.json</code>; delete that too if you want a clean start. Nothing else is left behind.</p>
+          </details>
+        </div>
       </div>
-      <div class="download-cards">
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" class="download-card reveal">
-          <div class="dc-icon">W</div>
-          <h3>Windows</h3>
-          <p>Windows 10 / 11</p>
-          <span class="dc-btn">Download .exe</span>
-        </a>
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest" target="_blank" rel="noopener" class="download-card reveal">
-          <div class="dc-icon">M</div>
-          <h3>macOS</h3>
-          <p>macOS 12+</p>
-          <span class="dc-btn">Download .app</span>
-        </a>
-      </div>
-      <p class="download-note reveal">
-        Prefer the source? <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">Clone the repo</a> and run with Python.
-      </p>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <!-- Footer -->
+  <!-- ===== Footer ===== -->
   <footer class="footer">
-    <div class="container footer-inner">
+    <div class="wrap footer-in">
       <div class="footer-brand">
-        <span class="logo-icon">D</span>
+        <span class="brand-mark small" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span>Desktop Calendar</span>
       </div>
-      <div class="footer-links">
-        <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">GitHub</a>
-        <a href="privacy.html">Privacy Policy</a>
+      <p class="footer-note">Made by one person. Free forever.</p>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="#download">Download</a>
+        <a href="privacy.html">Privacy</a>
         <a href="https://github.com/mufaddal67/desktop-calendar-overlay/issues" target="_blank" rel="noopener">Support</a>
-      </div>
-      <p class="footer-copy">© 2026 Desktop Calendar. Free and open source.</p>
+        <a href="https://github.com/mufaddal67/desktop-calendar-overlay" target="_blank" rel="noopener">GitHub</a>
+      </nav>
     </div>
   </footer>
 
