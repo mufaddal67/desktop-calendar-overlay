@@ -114,8 +114,9 @@ and press `Sign in with Google...`:
 1. Your browser opens. Choose your Google account.
 2. Press `Allow`. The window says that the app reads your events and cannot
    change them.
-3. Come back to the app. It lists your calendars. Tick the ones you want and
-   press `Add selected`. They sync every 15 minutes from now on.
+3. Come back to the app. It adds all your calendars by itself. They sync
+   every 15 minutes from now on. To add or remove a calendar later, open the
+   same window again.
 
 The sign-in is saved at `~/.desktop_calendar_token.json`, so you do it once.
 `Sign out` in the same window removes it. Without a Google sign-in, iCal links

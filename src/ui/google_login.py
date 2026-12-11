@@ -12,6 +12,53 @@ from ui.theme import settings_qss, apply_dark_title_bar
 from integrations import google_auth as ga
 
 CLOUD_URL = "https://console.cloud.google.com/apis/credentials"
+
+
+def explain_error(exc):
+    """Plain-English headline and advice for a Google sign-in error."""
+    text = " ".join(str(exc or "").lower().split())
+    if "access_denied" in text or "cancel" in text or "denied" in text:
+        return ("The approval was cancelled.",
+                "Nothing changed on this computer. Press Sign in with Google "
+                "again, choose your account and press Allow.")
+    if ("invalid_client" in text or "deleted_client" in text
+            or "unauthorized_client" in text):
+        return ("Google does not accept the app's key.",
+                "The key inside this copy of the app is wrong or was deleted. "
+                "Ask the person who gave you the app for a new copy. "
+                "You can also use your own key file.")
+    if "redirect_uri" in text:
+        return ("Google blocks where the sign-in comes back to.",
+                "The app's key is not a \"Desktop app\" key. Ask the person "
+                "who made the key to choose Desktop app in Google Cloud.")
+    if "invalid_grant" in text or "revoked" in text or "expired" in text:
+        return ("The saved sign-in is too old.",
+                "Google ended the access. Press Sign in with Google and press "
+                "Allow again.")
+    if ("accessnotconfigured" in text or "has not been used" in text
+            or "service_disabled" in text or "api is not enabled" in text):
+        return ("The calendar service is switched off in Google Cloud.",
+                "Ask the person who made the app's key to press Enable on "
+                "Google Calendar API.")
+    if "insufficient" in text or "forbidden" in text or "403" in text:
+        return ("Google did not let the app read your calendars.",
+                "Sign in again and keep the box for your calendar ticked on "
+                "the Google page. If the box does not appear, remove Desktop "
+                "Calendar at myaccount.google.com/permissions, then sign in again.")
+    if "429" in text or "quota" in text or "rate limit" in text:
+        return ("Google is busy with too many requests.",
+                "Wait about a minute, then press Try again.")
+    if ("connection" in text or "network" in text or "timed out" in text
+            or "timeout" in text or "getaddrinfo" in text or "ssl" in text
+            or "resolve" in text or "unreachable" in text):
+        return ("There is no connection to Google.",
+                "Check your internet connection, then press Try again.")
+    if "not set up" in text or "no key" in text:
+        return ("Google sign-in is not ready in this copy of the app.",
+                "This copy has no Google key. Use a key file, or get a newer "
+                "copy of the app from the person who gave it to you.")
+    return ("Google did not finish the sign-in.",
+            "Press Try again. If it still fails, sign out and sign in again.")
 STEPS = [
     "Open the Google Cloud page below and sign in with the email you want.",
     "Make a project, for example \"Desktop Calendar\".",
@@ -231,14 +278,54 @@ class GoogleLoginDialog(QDialog):
         self._run(work, self._signed_in)
 
     def _signed_in(self, value, error):
-        self.btn_sign.setEnabled(True)
-        self.btn_sign.setText("Sign in with Google")
         if error is not None:
-            self.status.setText("Sign-in did not finish: " + str(error))
+            self._show_error(error, retry=self._retry_sign_in)
             return
-        self._calendars_page()
+        self._adding_page()
 
-    # ---------- state 3: pick calendars ----------
+    def _retry_sign_in(self):
+        self._signin_page()
+        self._start_sign_in()
+
+    # ---------- state 3: add the calendars by themselves ----------
+    def _adding_page(self):
+        """Google said yes: read the calendar list and add all of it."""
+        page, lay = self._page()
+        self._header(lay, "Adding your calendars",
+                     "Google said yes. The app is reading your calendar list "
+                     "now. This needs no more work from you.")
+        self.status = QLabel("One moment...")
+        self.status.setObjectName("Hint")
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+        lay.addStretch(1)
+        row = QHBoxLayout()
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        row.addStretch(1)
+        row.addWidget(cancel)
+        lay.addLayout(row)
+        self._run(lambda: (ga.list_calendars(), None), self._add_all)
+
+    def _add_all(self, value, error):
+        if error is not None:
+            self._show_error(error, retry=self._adding_page)
+            return
+        found = value or []
+        if not found:
+            self._header_page(
+                "No calendars came back",
+                "Google did not send a single calendar for this account. Sign "
+                "in with the email that has your events, or make a calendar on "
+                "calendar.google.com first.")
+            return
+        self.selected_calendars = [
+            {"name": cal["name"], "type": "google", "value": cal["value"],
+             "color": cal.get("color") or self.accent, "enabled": True}
+            for cal in found]
+        self.accept()
+
+    # ---------- state 4: pick calendars on a later visit ----------
     def _calendars_page(self):
         page, lay = self._page()
         self._header(lay, "Your Google calendars",
@@ -271,8 +358,7 @@ class GoogleLoginDialog(QDialog):
 
     def _calendars_loaded(self, value, error):
         if error is not None:
-            self.status.setText("Could not read your calendars: " + str(error))
-            self.btn_add.setEnabled(False)
+            self._show_error(error, retry=self._calendars_page)
             return
         self.found = value or []
         self.lst.clear()
@@ -309,6 +395,46 @@ class GoogleLoginDialog(QDialog):
     def _sign_out(self):
         ga.sign_out()
         self._refresh()
+
+    # ---------- error page ----------
+    def _show_error(self, error, retry=None, headline=None, advice=None):
+        """Say what went wrong in plain English, with a way to try again."""
+        if headline is None:
+            headline, advice = explain_error(error)
+        page, lay = self._page()
+        self._header(lay, headline, advice)
+        detail = " ".join(str(error or "").split())
+        if detail:
+            if len(detail) > 200:
+                detail = detail[:200].rstrip() + "..."
+            lab = QLabel("What Google said: " + detail)
+            lab.setObjectName("Hint")
+            lab.setWordWrap(True)
+            lay.addWidget(lab)
+        lay.addStretch(1)
+        row = QHBoxLayout()
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        row.addStretch(1)
+        row.addWidget(close)
+        if retry is not None:
+            again = QPushButton("Try again")
+            again.setObjectName("Primary")
+            again.clicked.connect(retry)
+            row.addWidget(again)
+        lay.addLayout(row)
+
+    def _header_page(self, title, text):
+        """A short page with one Close button."""
+        page, lay = self._page()
+        self._header(lay, title, text)
+        lay.addStretch(1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        row.addWidget(close)
+        lay.addLayout(row)
 
     # ---------- helpers ----------
     def _run(self, fn, done):

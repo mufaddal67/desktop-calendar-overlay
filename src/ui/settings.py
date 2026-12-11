@@ -418,8 +418,9 @@ class SettingsWindow(QDialog):
             elif os.path.exists(ga.TOKEN_PATH):
                 self.btn_google.setText("Google calendars...")
                 self.lbl_google.setText("Google is connected on this computer. "
-                                        "Press the button to add more calendars "
-                                        "or to sign out.")
+                                        "Your calendars are already added. "
+                                        "Press the button for more calendars or "
+                                        "to sign out.")
             elif ga.uses_app_key():
                 self.btn_google.setText("Sign in with Google...")
                 self.lbl_google.setText("Not connected. Press the button, choose "
