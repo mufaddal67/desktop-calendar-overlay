@@ -1,4 +1,2 @@
-# Keep the macOS launcher runnable and the Windows launcher readable.
-*.command text eol=lf
-*.sh text eol=lf
 *.bat text eol=crlf
+*.command text eol=lf

@@ -30,6 +30,19 @@ to show or hide the calendar.
 To remove it, quit from the tray menu and delete the folder. Settings live in
 `~/.desktop_calendar.json`; tasks live in `~/.desktop_calendar_tasks.json`.
 
+**If the first run stops with an error**
+
+The launcher needs Python 3.9 or newer. If Python is missing it now says so
+and does nothing else. Install it from
+https://www.python.org/downloads/windows/ and tick `Add python.exe to PATH` on
+the first installer screen, then double-click `run_windows.bat` again.
+
+If the packages fail to install, check the internet connection and run the
+file again. The launcher keeps a private `.venv` folder next to the code. If
+that folder is damaged it is rebuilt on the next run; you can also delete it
+by hand. Keep the unzipped folder in a simple path such as
+`C:\DesktopCalendar` (no deep or odd folders).
+
 ## Settings
 
 Right-click the tray icon and choose `Settings...`. The window has five tabs,
