@@ -491,7 +491,7 @@ class Overlay(QWidget):
                 try:
                     if ctype == "google":
                         if not g_ok():
-                            errors.append(name + ": no credentials.json")
+                            errors.append(name + ": Google sign-in needed")
                             continue
                         evs = g_fetch(calendar_id=value or "primary",
                                       source=src,

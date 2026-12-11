@@ -251,10 +251,22 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
 
+        goog = QHBoxLayout()
+        goog.setSpacing(12)
+        self.btn_google = QPushButton("Sign in with Google...")
+        self.btn_google.setObjectName("Primary")
+        self.btn_google.clicked.connect(self._google_login)
+        self.lbl_google = QLabel("")
+        self.lbl_google.setObjectName("Hint")
+        self.lbl_google.setWordWrap(True)
+        goog.addWidget(self.btn_google, 0)
+        goog.addWidget(self.lbl_google, 1)
+        v.addLayout(goog)
+
         hint = QLabel("Add as many calendars as you want. Events from every calendar "
                       "are shown together. The same event from two calendars is kept once.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("opacity:0.75;")
+        hint.setObjectName("Hint")
         v.addWidget(hint)
 
         self.lst_cal = QListWidget()
@@ -393,6 +405,44 @@ class SettingsWindow(QDialog):
             item.setForeground(QColor(cal.get("color", "#7aa2f7")))
             self.lst_cal.addItem(item)
         self.lst_cal.blockSignals(False)
+        self._google_state()
+
+    def _google_state(self):
+        """Text next to the Google button. No network call here."""
+        try:
+            from integrations import google_auth as ga
+            if not ga.has_client():
+                self.btn_google.setText("Sign in with Google...")
+                self.lbl_google.setText("Google is not connected yet. The button "
+                                        "walks you through the setup.")
+            elif os.path.exists(ga.TOKEN_PATH):
+                self.btn_google.setText("Google calendars...")
+                self.lbl_google.setText("Google is connected on this computer. "
+                                        "Press the button to add more calendars "
+                                        "or to sign out.")
+            else:
+                self.btn_google.setText("Finish Google sign-in...")
+                self.lbl_google.setText("The key file is saved. Sign in once to "
+                                        "finish.")
+        except Exception:
+            self.lbl_google.setText("")
+
+    def _google_login(self):
+        from ui.google_login import GoogleLoginDialog
+        dlg = GoogleLoginDialog(self, self.cfg.get("accent", "#7aa2f7"))
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.selected_calendars:
+            return
+        for cal in dlg.selected_calendars:
+            same = [c for c in self.calendars
+                    if c.get("type") == "google" and c.get("value") == cal["value"]]
+            if same:
+                same[0]["enabled"] = True
+            else:
+                self.calendars.append(cal)
+        self._reload_cals()
+        self._apply(quiet=True)
+        if self.on_sync:
+            self.on_sync()
 
     def _cal_checked(self, item):
         i = self.lst_cal.row(item)

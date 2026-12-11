@@ -74,7 +74,8 @@ Click a day on the calendar. A wide window opens for that day:
 Add any number of calendars in `Settings... > Calendars`. Each calendar has a
 name, a type and a colour:
 
-- **Google Calendar**: type the calendar ID, usually `primary`.
+- **Google Calendar**: press `Sign in with Google...` and tick the calendars.
+  You can also type a calendar ID by hand.
 - **iCal / Outlook**: use an `.ics` link or a local `.ics` file.
 
 All calendars show together. If the same event (same day, same time, same
@@ -92,16 +93,22 @@ are removed on the next sync. `Remove duplicates now` cleans the current store.
 - `Esc` leaves edit mode / hides the tray overlay / closes.
 - Tray -> `Move to next screen` moves the widget to another monitor.
 
-## Google Calendar setup
+## Sign in to Google Calendar
 
-1. Create a project in Google Cloud Console.
-2. Enable the Google Calendar API.
-3. Create OAuth 2.0 Desktop credentials and download them as `credentials.json`.
-4. Put `credentials.json` in the folder you run the app from.
-5. On the first sync a browser window opens for login; the token is saved to
-   `~/.desktop_calendar_token.json`.
+No calendar file to download. Open `Settings... > Calendars` and press
+`Sign in with Google...`. The window walks you through it:
 
-Without `credentials.json`, iCal calendars still work.
+1. Press `Open the Google Cloud page`. Make a project, enable the Google
+   Calendar API, then create an OAuth client of type `Desktop app`.
+2. Download the JSON file and choose it in the window (or drop it on the
+   window). The app keeps a copy at `~/.desktop_calendar_credentials.json`.
+3. Press `Sign in with Google`. Your browser opens once; approve the access.
+4. Tick the calendars you want and press `Add selected`. They sync every 15
+   minutes from then on.
+
+The sign-in is saved at `~/.desktop_calendar_token.json`, so you do it once.
+`Sign out` in the same window removes it. Without a Google sign-in, iCal links
+and files still work.
 
 ## Simulate the macOS run
 
