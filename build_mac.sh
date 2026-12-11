@@ -14,10 +14,10 @@ echo "Building .app bundle..."
 python3 -m PyInstaller \
   --noconfirm \
   --windowed \
-  --name "DesktopCalendar" \
+  --name "DesktopCalendar-macOS" \
   --paths src \
   mac/main.py
 
 echo ""
-echo "Build complete. The app is in dist/DesktopCalendar.app"
+echo "Build complete. The app is in dist/DesktopCalendar-macOS.app"
 echo "To distribute, zip the .app and upload to GitHub Releases."

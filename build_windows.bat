@@ -8,8 +8,8 @@ python -m pip install -r requirements.txt
 python -m pip install pyinstaller
 
 echo Building .exe...
-python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar" --paths src src\main.py
+python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src src\main.py
 
 echo.
-echo Build complete. The exe is in dist\DesktopCalendar.exe
+echo Build complete. The exe is in dist\DesktopCalendar-Windows.exe
 pause
