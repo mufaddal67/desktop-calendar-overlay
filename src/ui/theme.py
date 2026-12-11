@@ -79,14 +79,14 @@ QGroupBox {
     background: @card;
     border: 1px solid @line;
     border-radius: 14px;
-    margin-top: 20px;
-    padding: 20px 16px 14px 16px;
+    margin-top: 30px;
+    padding: 22px 16px 14px 16px;
     font-family: @serif; font-size: 15px; color: @ink;
 }
 QGroupBox::title {
     subcontrol-origin: margin; subcontrol-position: top left;
-    left: 14px; top: 2px; padding: 0 6px;
-    background: @paper;
+    left: 12px; top: 6px; padding: 0 4px;
+    background: transparent;
 }
 
 /* ---------- buttons ---------- */

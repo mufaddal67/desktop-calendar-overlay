@@ -207,7 +207,7 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(14)
         v.addWidget(_intro("Pick a part on the left. It opens here, in this same "
                            "window. This page is always one click away."))
         for title, hint, idx in (
@@ -234,7 +234,7 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(14)
         v.addWidget(_intro("Where the calendar sits on your screen, and how it "
                            "behaves when other windows open."))
 
@@ -280,7 +280,7 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(14)
         v.addWidget(_intro("The clock above the month. Turn it off for a calendar only."))
 
         clock = _section("Clock")
@@ -308,7 +308,7 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(14)
         v.addWidget(_intro("The app starts fully transparent: your wallpaper shows "
                            "through. Turn the panel on only if you want a card "
                            "behind the text."))
@@ -370,7 +370,7 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(14)
         v.addWidget(_intro("Every calendar you add is shown together. One event "
                            "in two calendars stays one event."))
 
@@ -454,7 +454,7 @@ class SettingsWindow(QDialog):
         page = QWidget()
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(14)
         v.addWidget(_intro("Open one day to plan it. Each day keeps its own list."))
 
         day = _section("Open a day")
