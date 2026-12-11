@@ -11,7 +11,9 @@ QApplication.setHighDpiScaleFactorRoundingPolicy(
 from ui.overlay import Overlay
 from ui.settings import SettingsWindow
 from ui.theme import settings_qss
+from ui.update_checker import UpdateCheckThread, open_release_page
 from config import load as load_config, save as save_config
+from version import __version__
 
 
 def _tray_icon(accent="#7aa2f7"):
@@ -104,9 +106,53 @@ def main():
         win.raise_()
         win.activateWindow()
 
+    def check_for_updates(manual=False):
+        """Check GitHub for a newer release."""
+        from PyQt6.QtWidgets import QMessageBox
+        thread = UpdateCheckThread()
+
+        def on_update(version, url, notes, asset_url):
+            msg = QMessageBox(ov)
+            msg.setWindowTitle("Update available")
+            msg.setText("A new version {} is available.\nYou are running {}.".format(version, __version__))
+            if notes:
+                msg.setDetailedText(notes)
+            buttons = QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Cancel
+            if asset_url and sys.platform == "win32":
+                buttons |= QMessageBox.StandardButton.Apply
+            msg.setStandardButtons(buttons)
+            msg.button(QMessageBox.StandardButton.Open).setText("Open download page")
+            if asset_url and sys.platform == "win32":
+                msg.button(QMessageBox.StandardButton.Apply).setText("Download and install")
+            result = msg.exec()
+            if result == QMessageBox.StandardButton.Open:
+                open_release_page(url)
+            elif result == QMessageBox.StandardButton.Apply and asset_url:
+                _download_and_install(asset_url)
+
+        def on_no_update():
+            if manual:
+                QMessageBox.information(ov, "Up to date",
+                                        "You are running the latest version ({}).".format(__version__))
+
+        def on_fail(err):
+            if manual:
+                QMessageBox.warning(ov, "Update check failed",
+                                    "Could not check for updates.\n" + err)
+
+        thread.update_available.connect(on_update)
+        thread.no_update.connect(on_no_update)
+        thread.check_failed.connect(on_fail)
+        thread.start()
+        # Keep reference to prevent garbage collection
+        ov._update_thread = thread
+
+    act_update = QAction("Check for updates")
+    act_update.triggered.connect(lambda: check_for_updates(manual=True))
     act_settings.triggered.connect(open_settings)
     act_edit.triggered.connect(lambda: ov.set_edit_mode(not ov.edit_mode))
     act_sync.triggered.connect(ov._sync_all)
+    menu.addAction(act_update)
     menu.addAction(act_edit)
     menu.addAction(act_sync)
     menu.addAction(act_show)
@@ -135,6 +181,13 @@ def main():
     if cfg.get("layout") == "tray":
         ov.hide()
 
+    # Check for updates on startup (delayed, non-blocking)
+    from PyQt6.QtCore import QTimer
+    _startup_timer = QTimer()
+    _startup_timer.setSingleShot(True)
+    _startup_timer.timeout.connect(lambda: check_for_updates(manual=False))
+    _startup_timer.start(5000)
+
     sys.exit(app.exec())
 
 
@@ -162,6 +215,55 @@ def _set_gradient(ov, on):
     ov.cfg["gradient_enabled"] = on
     save_config(ov.cfg)
     ov.update()
+
+
+def _download_and_install(asset_url):
+    """Download a new exe and replace the current one on Windows."""
+    import os, sys, tempfile, subprocess, urllib.request
+    from PyQt6.QtWidgets import QMessageBox, QProgressDialog
+    from PyQt6.QtCore import Qt
+
+    if not getattr(sys, "frozen", False):
+        QMessageBox.information(None, "Not supported",
+                                "Auto-update only works in the packaged app.\n"
+                                "Please update manually from GitHub.")
+        return
+
+    current_exe = sys.executable
+    new_exe = os.path.join(tempfile.gettempdir(), "DesktopCalendar-Windows_new.exe")
+
+    progress = QProgressDialog("Downloading update...", "Cancel", 0, 100)
+    progress.setWindowTitle("Updating")
+    progress.setWindowModality(Qt.WindowModality.WindowModal)
+    progress.setMinimumDuration(0)
+    progress.setValue(0)
+
+    def download():
+        try:
+            urllib.request.urlretrieve(asset_url, new_exe)
+            progress.setValue(100)
+            return True
+        except Exception as exc:
+            QMessageBox.warning(None, "Download failed", str(exc))
+            return False
+
+    if not download():
+        return
+
+    # Create updater batch script
+    bat_path = os.path.join(tempfile.gettempdir(), "dc_update.bat")
+    with open(bat_path, "w") as f:
+        f.write("@echo off\n")
+        f.write("timeout /t 2 /nobreak >nul\n")
+        f.write('del "{}"\n'.format(current_exe))
+        f.write('move /y "{}" "{}"\n'.format(new_exe, current_exe))
+        f.write('start "" "{}"\n'.format(current_exe))
+        f.write('del "%~f0"\n')
+
+    # Run the updater and quit
+    subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x00000008)  # DETACHED_PROCESS
+    from PyQt6.QtWidgets import QApplication
+    QApplication.quit()
 
 
 if __name__ == "__main__":

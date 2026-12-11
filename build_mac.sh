@@ -16,6 +16,7 @@ python3 -m PyInstaller \
   --windowed \
   --name "DesktopCalendar-macOS" \
   --paths src \
+  --hidden-import version \
   mac/main.py
 
 echo ""

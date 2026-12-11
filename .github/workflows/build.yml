@@ -20,7 +20,7 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
       - name: Build Windows exe
-        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src src/main.py
+        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version src/main.py
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -40,7 +40,7 @@ jobs:
           pip3 install -r mac/requirements-mac.txt
           pip3 install pyinstaller
       - name: Build macOS app
-        run: python3 -m PyInstaller --noconfirm --windowed --name "DesktopCalendar-macOS" --paths src mac/main.py
+        run: python3 -m PyInstaller --noconfirm --windowed --name "DesktopCalendar-macOS" --paths src --hidden-import version mac/main.py
       - name: Zip app
         run: cd dist && zip -r DesktopCalendar-macOS.zip DesktopCalendar-macOS.app
       - name: Upload artifact
