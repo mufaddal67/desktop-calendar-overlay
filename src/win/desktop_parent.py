@@ -1,4 +1,4 @@
-"""Parent a PyQt window onto the Windows desktop wallpaper (WorkerW trick)."""
+"""Keep a PyQt window on the Windows desktop layer (behind other apps)."""
 import ctypes
 from ctypes import wintypes
 
@@ -11,46 +11,120 @@ SendMessageTimeout = user32.SendMessageTimeoutW
 SetParent = user32.SetParent
 SetWindowPos = user32.SetWindowPos
 GetDesktopWindow = user32.GetDesktopWindow
+GetForegroundWindow = user32.GetForegroundWindow
+GetClassNameW = user32.GetClassNameW
 
 SMTO_NORMAL = 0x0000
-HWND_TOP = 0
+HWND_BOTTOM = 1
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
-SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 SWP_SHOWWINDOW = 0x0040
-GWL_EXSTYLE = -20
-WS_EX_LAYERED = 0x00080000
-WS_EX_TRANSPARENT = 0x00000020
-WS_EX_TOOLWINDOW = 0x00000080
+
+EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND,
+                                     wintypes.LPARAM)
+
+# 64-bit safe signatures: without these the handles get truncated.
+FindWindow.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+FindWindow.restype = wintypes.HWND
+FindWindowEx.argtypes = [wintypes.HWND, wintypes.HWND,
+                         wintypes.LPCWSTR, wintypes.LPCWSTR]
+FindWindowEx.restype = wintypes.HWND
+SetParent.argtypes = [wintypes.HWND, wintypes.HWND]
+SetParent.restype = wintypes.HWND
+SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int,
+                         ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                         ctypes.c_uint]
+SetWindowPos.restype = wintypes.BOOL
+GWL_STYLE = -16
+WS_CHILD = 0x40000000
+WS_POPUP = 0x80000000
+WS_VISIBLE = 0x10000000
+GetWindowLongPtr = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+SetWindowLongPtr = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+GetWindowLongPtr.argtypes = [wintypes.HWND, ctypes.c_int]
+GetWindowLongPtr.restype = ctypes.c_ssize_t
+SetWindowLongPtr.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+SetWindowLongPtr.restype = ctypes.c_ssize_t
+SendMessageTimeout.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                               wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
+                               ctypes.POINTER(ctypes.c_size_t)]
+SendMessageTimeout.restype = wintypes.LPARAM
+GetForegroundWindow.restype = wintypes.HWND
+GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+GetClassNameW.restype = ctypes.c_int
+user32.EnumWindows.argtypes = [EnumWindowsProc, wintypes.LPARAM]
+
+DESKTOP_CLASSES = ("progman", "workerw", "shell_traywnd")
 
 
 def find_workerw():
-    """Create/find the WorkerW window that sits behind desktop icons."""
+    """Return the WorkerW window that sits behind the desktop icons."""
     progman = FindWindow("Progman", None)
     if not progman:
         return None
-    # Ask Progman to spawn a WorkerW.
-    res = ctypes.c_ulong()
-    SendMessageTimeout(progman, 0x052C, 0, 0, SMTO_NORMAL, 1000, ctypes.byref(res))
-    # Find the WorkerW that has SHELLDLL_DefView as child.
-    workerw = None
+    # Ask the shell to spawn a WorkerW behind the icons.
+    res = ctypes.c_size_t()
+    for wparam, lparam in ((0x0D, 0), (0x0D, 1)):
+        SendMessageTimeout(progman, 0x052C, wparam, lparam, SMTO_NORMAL,
+                           1000, ctypes.byref(res))
+
+    holder = []      # WorkerW that holds SHELLDLL_DefView (icons)
+    target = []      # WorkerW right after it: this one is behind the icons
+
     def enum_cb(hwnd, _):
-        nonlocal workerw
-        defview = FindWindowEx(hwnd, None, "SHELLDLL_DefView", None)
-        if defview:
-            workerw = FindWindowEx(None, hwnd, "WorkerW", None)
+        if FindWindowEx(hwnd, None, "SHELLDLL_DefView", None):
+            holder.append(hwnd)
+            nxt = FindWindowEx(None, hwnd, "WorkerW", None)
+            if nxt:
+                target.append(nxt)
         return True
-    EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
     user32.EnumWindows(EnumWindowsProc(enum_cb), 0)
-    return workerw
+    if target:
+        return target[0]
+    if holder:
+        return holder[0]
+    return None
 
 
 def parent_to_desktop(hwnd):
+    """Parent the window to the desktop layer. True when fully on the desktop."""
     workerw = find_workerw()
     if workerw:
-        SetParent(hwnd, workerw)
+        # A popup window only becomes a real child when WS_CHILD is set.
+        h = wintypes.HWND(hwnd)
+        style = GetWindowLongPtr(h, GWL_STYLE)
+        SetWindowLongPtr(h, GWL_STYLE,
+                         (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE)
+        SetParent(h, workerw)
+        SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
         return True
-    # fallback: parent to desktop window
-    SetParent(hwnd, GetDesktopWindow())
+    # Fallback: the window still floats, keep it at the very bottom.
+    keep_at_bottom(hwnd)
     return False
+
+
+def keep_at_bottom(hwnd):
+    """Put the window below every normal window without activating it."""
+    if not hwnd:
+        return
+    try:
+        SetWindowPos(wintypes.HWND(hwnd), HWND_BOTTOM, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+    except Exception:
+        pass
+
+
+def desktop_is_foreground():
+    """True when the desktop itself (or an empty shell area) is in front."""
+    try:
+        hwnd = GetForegroundWindow()
+        if not hwnd:
+            return True
+        buf = ctypes.create_unicode_buffer(256)
+        GetClassNameW(hwnd, buf, 256)
+        return hwnd == 0 or buf.value.lower() in DESKTOP_CLASSES
+    except Exception:
+        return True

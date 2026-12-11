@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
 from storage import dedupe_all, tasks_for
 from ui.overlay import DayDetailDialog, ScreenEyedropper
+from ui.theme import settings_qss, apply_dark_title_bar
 
 CAL_TYPES = [("Google Calendar", "google"),
              ("iCal / Outlook (.ics URL or file)", "ics")]
@@ -71,7 +72,8 @@ class ColorSwatch(QPushButton):
 
 def _heading(text):
     lab = QLabel(text)
-    lab.setStyleSheet("font-weight:600; font-size:12px; opacity:0.75;")
+    lab.setObjectName("Hint")
+    lab.setWordWrap(True)
     return lab
 
 
@@ -104,19 +106,29 @@ class SettingsWindow(QDialog):
         self.on_sync = on_sync
         self.calendars = [dict(c) for c in self.cfg.get("calendars", [])]
         self.setWindowTitle("Desktop Calendar - Settings")
-        self.setMinimumSize(660, 600)
+        self.setMinimumSize(700, 640)
         self.setModal(False)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        self.setStyleSheet(settings_qss(self.cfg.get("accent", "#7aa2f7")))
 
         root = QVBoxLayout(self)
+        root.setContentsMargins(24, 20, 24, 18)
+        root.setSpacing(14)
+
+        head = QVBoxLayout()
+        head.setSpacing(3)
         title = QLabel("Desktop Calendar")
-        title.setStyleSheet("font-size:20px; font-weight:600;")
-        root.addWidget(title)
-        sub = QLabel("Change any setting below, then press Save.")
-        sub.setStyleSheet("opacity:0.7;")
-        root.addWidget(sub)
+        title.setObjectName("AppTitle")
+        sub = QLabel("Change anything below, then press Save.  "
+                      "Colour boxes: click for the spectrum, right-click to pick from the screen.")
+        sub.setObjectName("AppSubtitle")
+        sub.setWordWrap(True)
+        head.addWidget(title)
+        head.addWidget(sub)
+        root.addLayout(head)
 
         self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
         root.addWidget(self.tabs, 1)
         self.tabs.addTab(self._clock_tab(), "Clock")
         self.tabs.addTab(self._calendar_tab(), "Calendar")
@@ -126,6 +138,7 @@ class SettingsWindow(QDialog):
 
         buttons = QDialogButtonBox()
         self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.btn_save.setObjectName("Primary")
         self.btn_apply = buttons.addButton("Apply", QDialogButtonBox.ButtonRole.ApplyRole)
         self.btn_cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
         self.btn_save.clicked.connect(self._save)
@@ -146,6 +159,7 @@ class SettingsWindow(QDialog):
         clock.form.addRow(self.cb_clock_24h)
         clock.form.addRow(self.cb_clock_drag)
         reset = QPushButton("Reset clock position")
+        reset.setMaximumWidth(190)
         reset.clicked.connect(self._reset_clock)
         clock.form.addRow("", reset)
         v.addWidget(clock)
@@ -177,9 +191,11 @@ class SettingsWindow(QDialog):
         self.cb_edge_snap = QCheckBox("Snap to screen edges")
         self.cb_fade_in = QCheckBox("Fade in when shown")
         self.cb_wall_click = QCheckBox("Let me click days on the wallpaper")
+        self.cb_desktop_only = QCheckBox("Stay on the desktop (never in front of other apps)")
         layout.form.addRow(self.cb_edge_snap)
         layout.form.addRow(self.cb_fade_in)
         layout.form.addRow(self.cb_wall_click)
+        layout.form.addRow(self.cb_desktop_only)
         v.addWidget(layout)
 
         text = _section("Text")
@@ -287,6 +303,8 @@ class SettingsWindow(QDialog):
         cl.addStretch(1)
         add.form.addRow("Colour", color_row)
         btn_add = QPushButton("Add calendar")
+        btn_add.setObjectName("Primary")
+        btn_add.setMaximumWidth(190)
         btn_add.clicked.connect(self._add_cal)
         add.form.addRow("", btn_add)
         v.addWidget(add)
@@ -342,6 +360,7 @@ class SettingsWindow(QDialog):
         self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
         self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
         self.cb_wall_click.setChecked(bool(c.get("fullwall_clickable", False)))
+        self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
         f = c.get("font_family", "Segoe UI")
         if self.cb_font.findText(f) < 0:
             self.cb_font.addItem(f)
@@ -359,6 +378,7 @@ class SettingsWindow(QDialog):
     def showEvent(self, event):
         super().showEvent(event)
         self.load_values()
+        apply_dark_title_bar(self)
 
     # ---------- calendars list ----------
     def _reload_cals(self):
@@ -451,6 +471,7 @@ class SettingsWindow(QDialog):
         c["edge_snap"] = self.cb_edge_snap.isChecked()
         c["fade_in"] = self.cb_fade_in.isChecked()
         c["fullwall_clickable"] = self.cb_wall_click.isChecked()
+        c["desktop_only"] = self.cb_desktop_only.isChecked()
         c["font_family"] = self.cb_font.currentText() or "Segoe UI"
         c["font_scale"] = float(self.spin_scale.value())
         c["screen_index"] = max(0, self.cb_screen.currentIndex())

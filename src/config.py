@@ -23,6 +23,7 @@ DEFAULTS = {
     "screen_index": 0,
     "fade_in": True,
     "fullwall_clickable": False,  # let clicks reach the wallpaper overlay
+    "desktop_only": True,         # keep the calendar on the desktop, behind apps
     "google_calendar_id": "primary",
     "sync_interval_minutes": 15,
     "dedupe_sync": True,          # remove duplicates from many calendars

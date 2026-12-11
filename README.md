@@ -38,7 +38,8 @@ each with its own headings:
 - **Clock**: show the clock, 24-hour or 12-hour time, drag the clock, reset its
   position, sync interval, duplicate removal.
 - **Calendar**: layout, background strength, edge snap, fade in, clicking days
-  on the wallpaper, font, font scale, screen.
+  on the wallpaper, staying on the desktop behind other apps, font, font scale,
+  screen.
 - **Colours**: gradient on/off, gradient start and end, accent colour, task
   palette. Click a colour for the spectrum. Right-click it to pick a colour
   from the screen with the dropper.
@@ -53,6 +54,11 @@ the settings as they were.
 - `corner`: compact widget in the top-right, draggable.
 - `fullwall`: calendar covers the whole wallpaper, transparent.
 - `tray`: hidden until you click the tray icon.
+
+With `Stay on the desktop` on (the default), the calendar stays on the desktop
+layer: other apps cover it, and it never floats in front of them. Turn it off in
+`Settings... > Calendar` or in the tray menu if you want it always on top of the
+desktop.
 
 ## Tasks on a day
 

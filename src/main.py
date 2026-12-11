@@ -10,6 +10,7 @@ QApplication.setHighDpiScaleFactorRoundingPolicy(
 
 from ui.overlay import Overlay
 from ui.settings import SettingsWindow
+from ui.theme import settings_qss
 from config import load as load_config, save as save_config
 
 
@@ -42,6 +43,7 @@ def main():
     tray.setToolTip("Desktop Calendar")
     ov.status_callback = tray.setToolTip
     menu = QMenu()
+    menu.setStyleSheet(settings_qss(cfg.get("accent", "#7aa2f7")))
     act_settings = QAction("Settings...")
     menu.addAction(act_settings)
     menu.addSeparator()
@@ -86,6 +88,10 @@ def main():
     act_grad.triggered.connect(lambda checked: _set_gradient(ov, checked))
     act_screen = QAction("Move to next screen")
     act_screen.triggered.connect(ov.next_screen)
+    act_desktop = QAction("Stay on the desktop (behind apps)")
+    act_desktop.setCheckable(True)
+    act_desktop.setChecked(cfg.get("desktop_only", True))
+    act_desktop.triggered.connect(lambda checked: _set_desktop_only(ov, checked))
     act_quit = QAction("Quit")
     action_settings = None
 
@@ -110,6 +116,7 @@ def main():
     menu.addAction(act_clock)
     menu.addAction(act_grad)
     menu.addAction(act_screen)
+    menu.addAction(act_desktop)
     menu.addSeparator()
     menu.addAction(act_quit)
     tray.setContextMenu(menu)
@@ -141,6 +148,12 @@ def _set_font(ov, font):
 
 def _set_clock(ov, use_24h):
     ov.cfg["clock_24h"] = use_24h
+    save_config(ov.cfg)
+    ov.update()
+
+
+def _set_desktop_only(ov, on):
+    ov.cfg["desktop_only"] = on
     save_config(ov.cfg)
     ov.update()
 
