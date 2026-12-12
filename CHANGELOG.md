@@ -3,6 +3,15 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.5.1
+
+- Full wallpaper no longer covers the taskbar: it fills the screen's work
+  area, so the taskbar (and the macOS dock) stays visible and usable.
+- Switching the corner widget to the wider week view, or moving it to
+  another screen, slides it back so the whole calendar stays on screen.
+- The clock can no longer be dragged off screen: every edge stays inside the
+  calendar, and an old off-screen position is pulled back in.
+
 ## 1.5.0
 
 - Add Google Calendar without signing in: Settings > Calendars > "Add Google

@@ -218,7 +218,8 @@ class CalendarPreview(QWidget):
         """Where the calendar sits on the screen, like Overlay._apply_layout."""
         layout = self.cfg.get("layout", "corner")
         if layout == "fullwall":
-            return QRect(0, 0, geo.width(), geo.height())
+            # The work area: the taskbar stays visible below it.
+            return avail.translated(-geo.x(), -geo.y())
         w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)
         pos = self.cfg.get("window_pos")
         if (layout == "corner" and pos and self._live_matches()
@@ -230,8 +231,9 @@ class CalendarPreview(QWidget):
             x, y = int(pos[0]) - geo.x(), int(pos[1]) - geo.y()
         else:
             x, y = avail.right() - 520 - geo.x(), avail.top() + 24 - geo.y()
-        x = max(0, min(x, geo.width() - w))
-        y = max(0, min(y, geo.height() - h))
+        ax, ay = avail.x() - geo.x(), avail.y() - geo.y()
+        x = max(ax, min(x, ax + avail.width() - w))
+        y = max(ay, min(y, ay + avail.height() - h))
         return QRect(x, y, w, h)
 
     def _palette(self, screen, geo, rect):

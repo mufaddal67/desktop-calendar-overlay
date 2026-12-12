@@ -601,6 +601,22 @@ class Overlay(QWidget):
             return screens[idx]
         return QApplication.primaryScreen()
 
+    def _wall_rect(self):
+        """Full wallpaper size: the screen minus the taskbar / dock."""
+        return self._screen().availableGeometry()
+
+    def _clamp_to_screen(self):
+        """Keep the whole corner widget on the screen it sits on."""
+        if self.layout_mode != "corner":
+            return
+        screen = QApplication.screenAt(self.frameGeometry().center()) or self._screen()
+        g = screen.availableGeometry()
+        w, h = self.width(), self.height()
+        x = max(g.left(), min(self.x(), g.right() - w + 1))
+        y = max(g.top(), min(self.y(), g.bottom() - h + 1))
+        if (x, y) != (self.x(), self.y()):
+            self.move(x, y)
+
     def _drop_to_bottom(self):
         """Send the widget behind every app at once, without a delay."""
         if sys.platform != "win32" or self.layout_mode not in ("corner", "fullwall"):
@@ -642,13 +658,10 @@ class Overlay(QWidget):
             self._detach_desktop()
         if mode == "fullwall":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-            if sys.platform == "darwin":
-                # Full screen on macOS creates a new Space. Keep it on the
-                # main screen instead.
-                self.showNormal()
-            else:
-                self.showFullScreen()
-            self.setGeometry(self._screen().geometry())
+            # The work area, not true full screen: a full-screen window
+            # covers the taskbar (and on macOS opens a new Space).
+            self.showNormal()
+            self.setGeometry(self._wall_rect())
             self._drop_to_bottom()
             for _ms in (60, 200, 600, 1200):
                 QTimer.singleShot(_ms, self._drop_to_bottom)
@@ -664,6 +677,9 @@ class Overlay(QWidget):
             else:
                 geo = self._screen().availableGeometry()
                 self.move(geo.right() - 520, geo.top() + 24)
+            # A wider week view (or a smaller screen) must not hang off the
+            # edge: slide it back so all of it shows.
+            self._clamp_to_screen()
             self.show()
             # Drop behind other windows straight away, then repeat while the
             # window settles. Without this it floats on top until the desktop
@@ -836,11 +852,8 @@ class Overlay(QWidget):
         if self.layout_mode != "fullwall":
             return
         self._detach_desktop()
-        if sys.platform == "darwin":
-            self.showNormal()
-        else:
-            self.showFullScreen()
-        self.setGeometry(self._screen().geometry())
+        self.showNormal()
+        self.setGeometry(self._wall_rect())
         self._drop_to_bottom()
         # Keep the view-only look when the calendar opens in that state.
         self.set_edit_mode(self.edit_mode)
@@ -861,10 +874,8 @@ class Overlay(QWidget):
             # user wants the desktop icons in front, it goes one step lower,
             # just under the icon window.
             self._settle_layer()
-            if self.layout_mode == "fullwall" and not self.isFullScreen() and sys.platform != "darwin":
-                self.showFullScreen()
-            if self.layout_mode == "fullwall" and sys.platform == "darwin":
-                self.setGeometry(self._screen().geometry())
+            if self.layout_mode == "fullwall" and self.geometry() != self._wall_rect():
+                self.setGeometry(self._wall_rect())
 
     def _tick(self):
         self.now = datetime.datetime.now()
@@ -1091,9 +1102,35 @@ class Overlay(QWidget):
             p.setPen(QPen(shine, 1))
             p.drawPath(inner)
 
+    def _clock_size(self):
+        """Width and height of the clock with its date line."""
+        cfg = self.cfg
+        font = _font(cfg, 56 if self._full() else 48, QFont.Weight.Light, -1.0)
+        fm = QFontMetricsF(font)
+        t = self.now.strftime("%H:%M") if cfg.get("clock_24h", True) else \
+            self.now.strftime("%I:%M").lstrip("0")
+        w = fm.horizontalAdvance(t)
+        if not cfg.get("clock_24h", True):
+            fs = QFontMetricsF(_body(cfg, 13, QFont.Weight.Medium, 0.6))
+            w += 8 + fs.horizontalAdvance(self.now.strftime("%p"))
+        f2 = QFontMetricsF(_font(cfg, 10 if _is_display(cfg) else 9,
+                                 QFont.Weight.DemiBold, 1.6))
+        line = self.now.strftime("%A").upper() + " · " + \
+            self.now.strftime("%d %B").lstrip("0").upper()
+        w = max(w, 12 + f2.horizontalAdvance(line))
+        h = fm.ascent() + fm.descent() + 4 + f2.height()
+        return int(w) + 2, int(h) + 2
+
+    def _clamp_clock(self, x, y):
+        """Keep every edge of the clock inside the calendar, so on screen."""
+        cw, ch = self._clock_size()
+        x = max(0, min(int(x), self.width() - cw))
+        y = max(0, min(int(y), self.height() - ch))
+        return [x, y]
+
     def _draw_clock(self, p):
         cfg = self.cfg
-        x, y = self._clock_offset
+        x, y = self._clamp_clock(*self._clock_offset)
         if cfg.get("clock_24h", True):
             t = self.now.strftime("%H:%M")
             suffix = ""
@@ -1566,7 +1603,7 @@ class Overlay(QWidget):
             open_link(self._next_rect[1])
             return
         if self.cfg.get("clock_draggable", True) and self.cfg.get("show_clock", True):
-            cx, cy = self._clock_offset
+            cx, cy = self._clamp_clock(*self._clock_offset)
             f = _font(self.cfg, 56 if self._full() else 48, QFont.Weight.Light)
             fm = QFontMetricsF(f)
             if cx <= pos.x() <= cx + fm.horizontalAdvance("00:00") + 20 and \
@@ -1583,7 +1620,7 @@ class Overlay(QWidget):
         pos = event.position().toPoint()
         if self._dragging_clock:
             new = pos - self._clock_drag_start
-            self._clock_offset = [new.x(), new.y()]
+            self._clock_offset = self._clamp_clock(new.x(), new.y())
             positions = self.cfg.setdefault("clock_positions", {})
             positions[self._clock_key()] = list(self._clock_offset)
             self.cfg["clock_pos"] = list(self._clock_offset)
@@ -1621,6 +1658,7 @@ class Overlay(QWidget):
         if self._dragging_window:
             self._dragging_window = False
             self._snap_window()
+            self._clamp_to_screen()
             self.cfg["window_pos"] = [self.x(), self.y()]
             save_config(self.cfg)
         elif self._press_pos is not None:
@@ -1703,6 +1741,7 @@ class Overlay(QWidget):
         if self.layout_mode == "corner":
             geo = self._screen().availableGeometry()
             self.move(geo.left() + 20, geo.top() + 20)
+            self._clamp_to_screen()
         self.update()
 
     def refresh_look(self):
