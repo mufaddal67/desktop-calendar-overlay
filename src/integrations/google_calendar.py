@@ -8,6 +8,9 @@ SCOPES = google_auth.SCOPES
 TOKEN_PATH = google_auth.TOKEN_PATH
 CREDS_PATH = google_auth.CREDS_PATH
 
+PAST_DAYS = 365 * 2
+FUTURE_DAYS = 365 * 3
+
 GOOGLE_COLORS = {
     "1": "#7986cb", "2": "#33b679", "3": "#8e24aa", "4": "#e67c73",
     "5": "#f6bf26", "6": "#f4511e", "7": "#039be5", "8": "#616161",
@@ -38,10 +41,12 @@ def fetch_events(days=None, calendar_id=None, source="google", default_color=Non
         return {}
 
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
-    now = datetime.datetime.utcnow()
-    # A wide window covers everything a user is likely to have, past and future.
-    time_min = (now - datetime.timedelta(days=365 * 20)).isoformat() + "Z"
-    time_max = (now + datetime.timedelta(days=365 * 20)).isoformat() + "Z"
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    # Two years back, three ahead. The old 20 years each way made a daily
+    # repeating event come back as ~15,000 copies on every sync: slow, and
+    # heavy on battery and data for nothing anyone scrolls to.
+    time_min = (now - datetime.timedelta(days=PAST_DAYS)).isoformat() + "Z"
+    time_max = (now + datetime.timedelta(days=FUTURE_DAYS)).isoformat() + "Z"
 
     if calendar_id is None:
         from config import load as load_config
@@ -74,14 +79,22 @@ def fetch_events(days=None, calendar_id=None, source="google", default_color=Non
         title = e.get("summary", "(no title)")
         time_str = ""
         if "T" in start:
-            time_str = start[11:16]
+            # Google gives the time in the calendar's own time zone. Show it
+            # in this computer's time zone, like every other calendar app
+            # (a 9:00 New York meeting is 14:00 in London, maybe a day apart).
+            ls = _local(start)
+            if ls is not None:
+                date_str, time_str = ls.date().isoformat(), ls.strftime("%H:%M")
+            else:
+                time_str = start[11:16]
         cid = e.get("colorId")
         color = GOOGLE_COLORS.get(cid, default_color) if cid else default_color
         task = {"title": title, "color": color,
                 "time": time_str, "done": False, "source": source}
         end = e.get("end", {}).get("dateTime") or ""
         if "T" in end:
-            task["end"] = end[11:16]
+            le = _local(end)
+            task["end"] = le.strftime("%H:%M") if le is not None else end[11:16]
         link = e.get("hangoutLink") or ""
         if not link:
             from integrations.ics_events import meeting_link
@@ -91,5 +104,34 @@ def fetch_events(days=None, calendar_id=None, source="google", default_color=Non
                 e.get("location"), e.get("description"))
         if link:
             task["link"] = link
+        if "T" not in start:
+            # All-day: "end" is the day after the last day. Show every day of
+            # a short multi-day event (a 3-day trip), like the other calendars.
+            try:
+                d0 = datetime.date.fromisoformat(start[:10])
+                d1 = datetime.date.fromisoformat(
+                    (e.get("end", {}).get("date") or start)[:10])
+                days = max(1, (d1 - d0).days)
+            except ValueError:
+                out.setdefault(date_str, []).append(task)
+                continue
+            if days > 14:
+                days = 1
+            for n in range(days):
+                out.setdefault((d0 + datetime.timedelta(days=n)).isoformat(),
+                               []).append(dict(task))
+            continue
         out.setdefault(date_str, []).append(task)
     return out
+
+
+def _local(value):
+    """An RFC 3339 time from Google ("2026-03-08T09:00:00-05:00") as a naive
+    datetime in this computer's local time, or None if it cannot be read."""
+    try:
+        dt = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt
+    return dt.astimezone().replace(tzinfo=None)

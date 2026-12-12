@@ -68,11 +68,51 @@ DESKTOP_CLASSES = ("progman", "workerw", "shell_traywnd")
 _worker_cache = None
 
 
+# Windows 11 24H2 and later "raise" the desktop: the icons (SHELLDLL_DefView)
+# stay inside Progman and the wallpaper is a WorkerW *child* of Progman. A
+# window there must be a child of Progman, stacked just under the icons and
+# above that wallpaper child, or it is drawn under the wallpaper (invisible).
+_raised = False
+_icons_view = None
+
+GWL_EXSTYLE = -20
+WS_EX_LAYERED = 0x00080000
+LWA_ALPHA = 0x2
+SWP_NOZORDER = 0x0004
+
+
+class RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
+user32.GetWindowRect.restype = wintypes.BOOL
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(POINT)]
+user32.ClientToScreen.restype = wintypes.BOOL
+user32.SetLayeredWindowAttributes.argtypes = [wintypes.HWND, wintypes.DWORD,
+                                              ctypes.c_ubyte, wintypes.DWORD]
+user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+
+
+def _hv(h):
+    """A window handle as a plain int (0 for none), whatever ctypes gave."""
+    if h is None:
+        return 0
+    v = getattr(h, "value", h)
+    return int(v or 0)
+
+
 def find_workerw(refresh=False):
-    """Return the WorkerW window that sits behind the desktop icons."""
-    global _worker_cache
+    """Return the window that holds the wallpaper layer behind the icons."""
+    global _worker_cache, _raised, _icons_view
     if not refresh and _worker_cache and IsWindow(_worker_cache):
-        return _worker_cache
+        if not _raised or (_icons_view and IsWindow(_icons_view)):
+            return _worker_cache
     progman = FindWindow("Progman", None)
     if not progman:
         return None
@@ -81,6 +121,16 @@ def find_workerw(refresh=False):
     for wparam, lparam in ((0x0D, 0), (0x0D, 1)):
         SendMessageTimeout(progman, 0x052C, wparam, lparam, SMTO_NORMAL,
                            1000, ctypes.byref(res))
+
+    # 24H2+: icons still in Progman, and a wallpaper WorkerW inside it too.
+    view = FindWindowEx(progman, None, "SHELLDLL_DefView", None)
+    if view and FindWindowEx(progman, None, "WorkerW", None):
+        _raised = True
+        _icons_view = wintypes.HWND(view)
+        _worker_cache = wintypes.HWND(progman)
+        return _worker_cache
+    _raised = False
+    _icons_view = None
 
     holder = []      # WorkerW that holds SHELLDLL_DefView (icons)
     target = []      # WorkerW right after it: this one is behind the icons
@@ -110,7 +160,49 @@ def is_on_desktop(hwnd):
     workerw = find_workerw()
     if not workerw:
         return False
-    return GetParent(wintypes.HWND(hwnd)) == workerw
+    return _hv(GetParent(wintypes.HWND(hwnd))) == _hv(workerw)
+
+
+def _screen_rect(h):
+    r = RECT()
+    if user32.GetWindowRect(h, ctypes.byref(r)):
+        return r
+    return None
+
+
+def _client_origin(parent):
+    """Where the parent's (0, 0) is on screen. Not (0, 0) when a monitor
+    sits left of or above the main one: the desktop spans every monitor."""
+    pt = POINT(0, 0)
+    if parent and user32.ClientToScreen(parent, ctypes.byref(pt)):
+        return pt.x, pt.y
+    return 0, 0
+
+
+def _keep_screen_place(h, rect, parent):
+    """After SetParent the old numbers count from the new parent's corner.
+    Move the window back to where it was on screen."""
+    if rect is None:
+        return
+    ox, oy = _client_origin(parent)
+    if ox or oy:
+        SetWindowPos(h, None, rect.left - ox, rect.top - oy, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+
+
+def _ensure_layered(h):
+    """A child of Progman is only drawn when it is a layered window."""
+    ex = GetWindowLongPtr(h, GWL_EXSTYLE)
+    if not ex & WS_EX_LAYERED:
+        SetWindowLongPtr(h, GWL_EXSTYLE, ex | WS_EX_LAYERED)
+        user32.SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA)
+
+
+def _wallpaper_slot():
+    """Where to stack a window inside the desktop layer."""
+    if _raised and _icons_view and IsWindow(_icons_view):
+        return _icons_view            # just under the icons, over the wallpaper
+    return wintypes.HWND(HWND_BOTTOM)
 
 
 def parent_to_desktop(hwnd):
@@ -118,18 +210,39 @@ def parent_to_desktop(hwnd):
     workerw = find_workerw()
     if workerw:
         h = wintypes.HWND(hwnd)
-        if GetParent(h) != workerw:
+        if _hv(GetParent(h)) != _hv(workerw):
+            rect = _screen_rect(h)
             # A popup window only becomes a real child when WS_CHILD is set.
             style = GetWindowLongPtr(h, GWL_STYLE)
             SetWindowLongPtr(h, GWL_STYLE,
                              (style & ~WS_POPUP) | WS_CHILD | WS_VISIBLE)
+            if _raised:
+                _ensure_layered(h)
             SetParent(h, workerw)
-        SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0,
+            _keep_screen_place(h, rect, workerw)
+        SetWindowPos(h, _wallpaper_slot(), 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
         return True
     # Fallback: the window still floats, keep it at the very bottom.
     keep_at_bottom(hwnd)
     return False
+
+
+def keep_on_wallpaper(hwnd):
+    """Already on the desktop layer: make sure it is still stacked right.
+
+    Explorer can rebuild its wallpaper window above ours (after a wallpaper
+    change or a slideshow step), which would hide the calendar.
+    """
+    if not hwnd or not _raised:
+        return
+    try:
+        if not is_on_desktop(hwnd):
+            return
+        SetWindowPos(wintypes.HWND(hwnd), _wallpaper_slot(), 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+    except Exception:
+        pass
 
 
 def _desktop_class_name(hwnd):
@@ -167,9 +280,16 @@ def detach_from_desktop(hwnd):
     h = wintypes.HWND(hwnd)
     if not is_on_desktop_layer(hwnd):
         return False
+    rect = _screen_rect(h)
+    parent = GetParent(h)
+    moved = _client_origin(parent) != (0, 0)
     SetParent(h, None)
     style = GetWindowLongPtr(h, GWL_STYLE)
     SetWindowLongPtr(h, GWL_STYLE, (style & ~WS_CHILD) | WS_POPUP | WS_VISIBLE)
+    if moved and rect is not None:
+        # Back to screen numbers: keep it where it was.
+        SetWindowPos(h, None, rect.left, rect.top, 0, 0,
+                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
     return True
 
 

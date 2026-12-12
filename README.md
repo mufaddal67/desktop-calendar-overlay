@@ -221,21 +221,25 @@ that key, the app shows the longer key-file steps instead.
    `.../auth/calendar.readonly`.
 4. In `Credentials`, press `Create credentials > OAuth client ID`, type
    `Desktop app`, then copy the client ID and the client secret.
-5. Paste both into `src/integrations/google_client.py`:
+5. Do not paste the key into the source: the repository is public. In GitHub,
+   open `Settings > Secrets and variables > Actions` and add two repository
+   secrets, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The release
+   workflow writes them into the build (`scripts/write_google_key.py`), and a
+   tagged release fails if they are missing.
+6. For a local run or build, set them in the shell first:
 
-   ```python
-   CLIENT_ID = "1234-abcd.apps.googleusercontent.com"
-   CLIENT_SECRET = "GOCSPX-..."
+   ```bash
+   GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... python scripts/write_google_key.py
    ```
 
-6. Push the change. Every user who downloads the ZIP then signs in with one
-   press.
+   That writes `src/integrations/_google_key.py`, which git ignores.
 
 Two things to know:
 
-- The secret of a desktop app is not a real secret. Google's own guide says
-  installed apps cannot keep secrets, so the value is public by design. Never
-  use this client for a web server.
+- Google says the secret of a desktop app cannot stay fully secret, because it
+  ships inside the app. It is still kept out of the public source, so nobody
+  can copy it straight into their own app. Never use this client for a web
+  server.
 - While the consent screen is in `Testing`, only the test users you added can
   sign in, and the sign-in dies after 7 days. Press `Publish app` to move to
   `In production`. Then any Google user can sign in, up to 100 users, and the

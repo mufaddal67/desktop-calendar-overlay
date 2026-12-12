@@ -10,6 +10,9 @@ python3 -m pip install --upgrade pip
 python3 -m pip install -r mac/requirements-mac.txt
 python3 -m pip install pyinstaller
 
+echo "Adding the Google sign-in key (from GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)..."
+python3 scripts/write_google_key.py
+
 echo "Making macOS icon..."
 sips -s format icns assets/icon.png --out assets/icon.icns
 

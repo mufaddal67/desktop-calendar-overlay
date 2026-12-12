@@ -77,6 +77,11 @@ def save_client_file(path):
 def _save_token(creds):
     with open(TOKEN_PATH, "w", encoding="utf-8") as f:
         f.write(creds.to_json())
+    if os.name != "nt":
+        try:
+            os.chmod(TOKEN_PATH, 0o600)    # only this user may read it
+        except OSError:
+            pass
 
 
 def is_signed_in():
@@ -104,8 +109,20 @@ def load_credentials():
             creds.refresh(Request())
             _save_token(creds)
             return creds
-        except Exception:
-            return None
+        except Exception as e:
+            from google.auth import exceptions as gexc
+            if (isinstance(e, gexc.RefreshError)
+                    and not getattr(e, "retryable", False)
+                    and "invalid_grant" in str(e)):
+                # Google refused the sign-in (revoked, password changed, or
+                # the 7-day limit of an app still in "Testing"). Forget it,
+                # so Settings shows "Sign in" instead of a sign-in that
+                # silently never works.
+                sign_out()
+                return None
+            # No network yet (just woke from sleep, Wi-Fi still joining):
+            # still signed in. The next sync refreshes the token itself.
+            return creds
     return creds if creds.valid else None
 
 

@@ -300,6 +300,46 @@ def open_link(url):
         pass
 
 
+def _refresh_timezone():
+    """Read the computer's time zone again. True when it changed.
+
+    Python keeps the time zone it saw at start, so after a flight (or a
+    change in Settings) the clock and events would stay in the old zone.
+    """
+    def offset():
+        try:
+            return datetime.datetime.now().astimezone().utcoffset()
+        except Exception:
+            return None
+    before = offset()
+    try:
+        if hasattr(time, "tzset"):          # macOS / Linux
+            time.tzset()
+        elif sys.platform == "win32":       # the C runtime caches it too
+            import ctypes
+            ctypes.cdll.ucrtbase._tzset()
+    except Exception:
+        return False
+    return offset() != before
+
+
+def _is_network_error(exc):
+    """True for "no connection" errors, not for a wrong address or sign-in."""
+    import socket
+    import urllib.error
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    if isinstance(exc, (urllib.error.URLError, socket.timeout,
+                        ConnectionError, TimeoutError)):
+        return True
+    name = type(exc).__name__
+    if name in ("TransportError", "ServerNotFoundError", "SSLError"):
+        return True
+    text = str(exc).lower()
+    return any(k in text for k in ("timed out", "getaddrinfo", "name resolution",
+                                   "network is unreachable", "connection"))
+
+
 def _readable_ink(color):
     """Dark ink on a bright colour, white ink on a dark one."""
     return QColor("#0f1219") if _lum(color) > 150 else QColor("#ffffff")
@@ -792,7 +832,8 @@ class Overlay(QWidget):
         try:
             from win.desktop_parent import (detach_from_desktop,
                                             is_on_desktop_layer,
-                                            keep_at_bottom, parent_to_desktop)
+                                            keep_at_bottom, keep_on_wallpaper,
+                                            parent_to_desktop)
         except Exception:
             return
         hwnd = int(self.winId())
@@ -800,6 +841,8 @@ class Overlay(QWidget):
                 and not self.edit_mode):
             if not is_on_desktop_layer(hwnd):
                 parent_to_desktop(hwnd)
+            else:
+                keep_on_wallpaper(hwnd)
             return
         if is_on_desktop_layer(hwnd):
             detach_from_desktop(hwnd)
@@ -1073,7 +1116,9 @@ class Overlay(QWidget):
                 self.setGeometry(self._wall_rect())
 
     def _tick(self):
+        prev = self.now
         self.now = datetime.datetime.now()
+        self._watch_clock(prev)
         if self.sync_status and self.sync_status != self._last_status:
             self._last_status = self.sync_status
             self._tasks = None
@@ -1095,6 +1140,56 @@ class Overlay(QWidget):
             self._tasks = None
             self.update()
 
+    def _watch_clock(self, prev):
+        """Notice sleep / wake, a new day and a new time zone.
+
+        Other desktop calendars are known to keep showing yesterday after the
+        night, skip their sync after the lid opens, or keep the old time zone
+        after a flight. One check a second covers all of them.
+        """
+        gap = (self.now - prev).total_seconds()
+        jumped = gap > 90 or gap < -60       # slept, or the clock was set
+        tz_check = jumped or (self.now.minute % 10 == 0
+                              and prev.minute != self.now.minute)
+        if tz_check and _refresh_timezone():
+            self.now = datetime.datetime.now()
+            jumped = True
+        if self.now.date() != prev.date():
+            self._new_day(prev.date(), self.now.date())
+        if jumped:
+            # Wi-Fi takes a moment after wake: sync a little later, and
+            # restart the interval so two syncs do not run back to back.
+            self._tasks = None
+            self._sync_retries = 0
+            QTimer.singleShot(12000, self._sync_all)
+            try:
+                self._sync_timer.start()
+            except Exception:
+                pass
+            QTimer.singleShot(2500, self._sample_ink)
+            QTimer.singleShot(1500, self._drop_to_bottom)
+            self.update()
+        # A sync asked for while one ran, or a retry after a network error.
+        if not getattr(self, "_sync_running", False):
+            due = getattr(self, "_sync_retry_at", 0.0)
+            if getattr(self, "_sync_again", False) or (due and time.time() >= due):
+                self._sync_again = False
+                self._sync_retry_at = 0.0
+                self._sync_all()
+
+    def _new_day(self, old, new):
+        """Midnight (or a wake on a later day): follow today if it was shown."""
+        if (self.view_year, self.view_month) == (old.year, old.month):
+            self.view_year, self.view_month = new.year, new.month
+        try:
+            shown = self._week_days()
+        except Exception:
+            shown = []
+        if old in shown:
+            self.week_anchor = new
+        self._tasks = None
+        self.update()
+
     def _is_desktop_foreground(self):
         if sys.platform == "win32":
             try:
@@ -1109,6 +1204,12 @@ class Overlay(QWidget):
         self.sync_status = text
 
     def _sync_all(self):
+        # One sync at a time: a second one (wake, timer and "Sync now"
+        # together) would race the first and could drop events.
+        if getattr(self, "_sync_running", False):
+            self._sync_again = True
+            return
+        self._sync_running = True
         self._set_status("Syncing...")
         cfg = self.cfg
         calendars = [c for c in cfg.get("calendars", [])
@@ -1116,7 +1217,14 @@ class Overlay(QWidget):
         dedupe = bool(cfg.get("dedupe_sync", True))
 
         def worker():
+            try:
+                run()
+            finally:
+                self._sync_running = False
+
+        def run():
             errors = []
+            offline = False
             # Drop events of removed or turned-off calendars first. Otherwise
             # an event that is in two calendars can be deduped against the
             # copy that is about to be pruned, and vanish until the next sync.
@@ -1162,11 +1270,19 @@ class Overlay(QWidget):
                     merge_external(evs or {}, sources={src}, dedupe=dedupe)
                 except Exception as e:
                     errors.append(name + ": " + str(e))
+                    offline = offline or _is_network_error(e)
             self._tasks = None
             if errors:
                 print("sync error:", "; ".join(errors))
                 self._set_status("Sync error")
+                # No network (just woke, Wi-Fi joining): try again soon
+                # instead of waiting for the next interval. 1, 3, then 10 min.
+                n = getattr(self, "_sync_retries", 0)
+                if offline and n < 3:
+                    self._sync_retries = n + 1
+                    self._sync_retry_at = time.time() + (60, 180, 600)[n]
             else:
+                self._sync_retries = 0
                 self._set_status("Synced " + datetime.datetime.now().strftime("%H:%M"))
 
         import threading

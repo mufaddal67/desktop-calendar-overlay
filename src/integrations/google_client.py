@@ -1,21 +1,26 @@
 """The Google sign-in key that ships with this app.
 
-Paste the client ID and the client secret of your own OAuth client here, once.
-Make that client in Google Cloud with the type "Desktop app".
-After that a user only presses "Sign in with Google" and approves in the
-browser. No key file and no Google Cloud setup on the user's side.
+The key is not kept in the public repository. The release build writes it to
+_google_key.py (ignored by git) from the repository's Actions secrets
+GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET; see scripts/write_google_key.py.
+For a local run, set CAL_GOOGLE_CLIENT_ID and CAL_GOOGLE_CLIENT_SECRET in the
+environment, or run scripts/write_google_key.py once with them set.
 
-The secret of a desktop app is not a real secret. Google says installed apps
-cannot keep secrets, so the value is public by design. Do not reuse this client
-for a web server app.
-
-You can also set CAL_GOOGLE_CLIENT_ID and CAL_GOOGLE_CLIENT_SECRET in the
-environment, for a test without an edit.
+Google treats the secret of a "Desktop app" client as not truly secret (an
+installed app cannot hide it), but keeping it out of the public source stops
+anyone copying it into their own app. Do not reuse this client for a server.
 """
 import os
 
-CLIENT_ID = os.environ.get("CAL_GOOGLE_CLIENT_ID", "330211250666-im9efshdqougaodubju0l3kb3lrm9nub.apps.googleusercontent.com").strip()
-CLIENT_SECRET = os.environ.get("CAL_GOOGLE_CLIENT_SECRET", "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").strip()
+try:
+    from . import _google_key as _key
+except Exception:
+    _key = None
+
+CLIENT_ID = (os.environ.get("CAL_GOOGLE_CLIENT_ID")
+             or getattr(_key, "CLIENT_ID", "") or "").strip()
+CLIENT_SECRET = (os.environ.get("CAL_GOOGLE_CLIENT_SECRET")
+                 or getattr(_key, "CLIENT_SECRET", "") or "").strip()
 
 AUTH_URI = "https://accounts.google.com/o/oauth2/auth"
 TOKEN_URI = "https://oauth2.googleapis.com/token"

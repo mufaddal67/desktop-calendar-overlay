@@ -87,11 +87,18 @@ def _post_token(data):
         with urllib.request.urlopen(req, timeout=30, context=_ssl()) as r:
             tok = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
+        code = ""
         try:
             err = json.loads(e.read().decode())
-            msg = err.get("error_description") or err.get("error") or str(e)
+            code = str(err.get("error") or "")
+            msg = err.get("error_description") or code or str(e)
         except Exception:
             msg = str(e)
+        if code == "invalid_grant" and data.get("grant_type") == "refresh_token":
+            # The sign-in expired or was revoked: forget it, so Settings
+            # shows "Sign in" again instead of failing on every sync.
+            sign_out()
+            raise RuntimeError("Outlook sign-in needed")
         raise RuntimeError(msg.split("\r\n")[0])
     tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
     return tok
