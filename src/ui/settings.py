@@ -171,6 +171,46 @@ class SettingsWindow(QDialog):
         hair.setFrameShape(QFrame.Shape.HLine)
         root.addWidget(hair)
 
+        # Live preview at the top of the window.
+        self.preview_shell = QFrame()
+        self.preview_shell.setFixedHeight(250)
+        self.preview_shell.setStyleSheet(
+            "QFrame{background:#1d1b16; border:1px solid rgba(23,22,15,0.5);"
+            "border-radius:15px;}"
+            "QFrame QLabel{color:rgba(243,239,230,0.42); font-family:'Cascadia Mono',Consolas,monospace;"
+            "font-size:10px; letter-spacing:1px;}")
+        shell_lay = QVBoxLayout(self.preview_shell)
+        shell_lay.setContentsMargins(0, 0, 0, 0)
+        shell_lay.setSpacing(0)
+        # title bar
+        bar = QFrame()
+        bar.setFixedHeight(30)
+        bar.setStyleSheet("background:#26241e; border-bottom:1px solid rgba(0,0,0,0.3);"
+                          "border-top-left-radius:15px; border-top-right-radius:15px;")
+        bar_lay = QHBoxLayout(bar)
+        bar_lay.setContentsMargins(12, 0, 12, 0)
+        bar_lay.setSpacing(6)
+        for color in ("#d95b48", "#d7a53f", "#6a9b6e"):
+            dot = QLabel("")
+            dot.setFixedSize(9, 9)
+            dot.setStyleSheet(f"background:{color}; border-radius:4px;")
+            bar_lay.addWidget(dot)
+        url = QLabel("DESKTOP")
+        bar_lay.addWidget(url)
+        bar_lay.addStretch(1)
+        shell_lay.addWidget(bar)
+        # wallpaper area
+        self.preview_frame = QFrame()
+        self.preview_frame.setStyleSheet(
+            "background:"
+            "radial-gradient(120% 90% at 18% 12%, #2c3e4a 0%, transparent 55%),"
+            "radial-gradient(110% 100% at 82% 8%, #5a3a3d 0%, transparent 52%),"
+            "radial-gradient(120% 120% at 60% 100%, #3c4a3c 0%, transparent 60%),"
+            "linear-gradient(160deg, #1b2027 0%, #12130f 100%);"
+            "border-bottom-left-radius:15px; border-bottom-right-radius:15px;")
+        shell_lay.addWidget(self.preview_frame, 1)
+        root.addWidget(self.preview_shell)
+
         body = QHBoxLayout()
         body.setSpacing(18)
         self.nav = QListWidget()
@@ -201,18 +241,6 @@ class SettingsWindow(QDialog):
         self.nav.currentRowChanged.connect(self.show_page)
         self.show_page(0)
         self._capitalise_labels()
-
-        # Live preview of the calendar with the current settings.
-        preview_box = QGroupBox("Preview")
-        preview_layout = QVBoxLayout(preview_box)
-        preview_layout.setContentsMargins(10, 8, 10, 8)
-        self.preview_frame = QFrame()
-        self.preview_frame.setFixedSize(420, 210)
-        self.preview_frame.setStyleSheet(
-            "background:#17160f; border:1px solid rgba(23,22,15,0.25);"
-            "border-radius:8px;")
-        preview_layout.addWidget(self.preview_frame, 0, Qt.AlignmentFlag.AlignCenter)
-        root.addWidget(preview_box)
 
         buttons = QDialogButtonBox()
         self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)

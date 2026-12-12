@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.8": [
+        "Settings preview now sits at the top and looks like the website preview.",
+    ],
     "1.2.7": [
         "Colour options live in Settings now, not the tray menu.",
         "Settings has a live preview that updates as you change options.",

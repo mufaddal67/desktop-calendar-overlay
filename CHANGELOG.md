@@ -3,6 +3,10 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.8
+
+- Settings preview moved to the top and restyled to match the website.
+
 ## 1.2.7
 
 - Colour options are now only in Settings, not the tray menu, on Windows and
