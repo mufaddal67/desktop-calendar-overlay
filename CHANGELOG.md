@@ -27,6 +27,19 @@ section that matches the tag into the release page on GitHub.
   windows.
 - Tray layout pops up above the tray and closes when you click away, without
   changing your layout setting.
+- Windows installer (`DesktopCalendar-Setup.exe`): installs per user with no
+  admin prompt, adds a Start menu entry that Windows Search finds, an entry
+  in Settings > Apps with an uninstaller, start at sign-in (on by default) and
+  an optional desktop shortcut. Updates run the installer silently.
+- Quieter in the background: started at sign-in it opens with no boxes;
+  update and "what is new" notices are tray notifications; below-normal
+  priority; one-folder build so nothing is unpacked on each launch; start-up
+  memory handed back to Windows; desktop checks every 2 s and none while
+  hidden.
+- Start menu fix: the clean-up of old shortcuts could delete the app's own
+  shortcut; it now keeps any shortcut to the running app, and PowerShell no
+  longer flashes a window. A start-up entry that points at a missing file is
+  repaired.
 - A Today button (and the T key) jumps back to the current month or week.
 - Faster drawing: tasks are read once per redraw instead of once per day cell,
   and the calendar redraws once a minute instead of every second.

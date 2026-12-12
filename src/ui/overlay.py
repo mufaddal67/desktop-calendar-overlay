@@ -553,7 +553,7 @@ class Overlay(QWidget):
         self._timer.start(1000)
         self._desk_timer = QTimer(self)
         self._desk_timer.timeout.connect(self._keep_on_desktop)
-        self._desk_timer.start(1200)
+        self._desk_timer.start(2000)
         self._sync_timer = QTimer(self)
         self._sync_timer.timeout.connect(self._sync_all)
         self._sync_timer.start(self.cfg.get("sync_interval_minutes", 15) * 60 * 1000)
@@ -824,6 +824,8 @@ class Overlay(QWidget):
     def _keep_on_desktop(self):
         """Full wall: use the wallpaper layer. Corner: stay at the bottom."""
         if not self._desktop_only() or self.edit_mode or self._user_hidden:
+            return
+        if not self.isVisible():
             return
         if self._press_global is not None or self._dragging_window:
             return

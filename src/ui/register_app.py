@@ -4,6 +4,11 @@ On Windows a shortcut is written to the user's Start Menu Programs folder.
 Windows Search indexes that folder, so typing the app name finds it.
 On macOS a link is added to ~/Applications, which Spotlight indexes.
 
+When the app was put on the computer by the installer
+(installer/DesktopCalendar.iss), the installer owns the Start menu entry,
+the uninstaller and the start-up entry, and this module only tidies up
+shortcuts left by older versions. The portable exe still registers itself.
+
 Nothing here blocks start-up: every step is best-effort and silent on
 failure.
 """
@@ -11,6 +16,35 @@ import os
 import sys
 import subprocess
 import tempfile
+
+# Keeps PowerShell from flashing a console window.
+_NO_WINDOW = 0x08000000
+
+
+def is_installed():
+    """True when running from the installer's folder (it has an uninstaller)."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return False
+    folder = os.path.dirname(sys.executable)
+    try:
+        return any(name.lower().startswith("unins") and name.lower().endswith(".exe")
+                   for name in os.listdir(folder))
+    except OSError:
+        return False
+
+
+def _points_here(blob):
+    """True when raw shortcut bytes contain the running exe's path."""
+    if not getattr(sys, "frozen", False):
+        return False
+    exe = sys.executable.lower()
+    for enc in ("utf-16-le", "mbcs" if sys.platform == "win32" else "latin-1"):
+        try:
+            if exe.encode(enc) in blob.lower():
+                return True
+        except Exception:
+            pass
+    return False
 
 
 def is_available():
@@ -42,7 +76,8 @@ def _is_bad_windows_shortcut(lnk_path):
         out = _sp.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
              "-Command", ps],
-            capture_output=True, text=True, timeout=15)
+            capture_output=True, text=True, timeout=15,
+            creationflags=_NO_WINDOW)
         lines = [l.strip() for l in (out.stdout or "").splitlines()]
         target = lines[0] if lines else ""
         args = lines[1] if len(lines) > 1 else ""
@@ -86,16 +121,20 @@ def _remove_stale_windows_shortcuts():
                 # Fast check: read the raw shortcut bytes for a Python/main.py
                 # target, without shelling out to PowerShell for every file.
                 suspicious = False
-                if not candidate:
-                    try:
-                        with open(full, "rb") as f:
-                            blob = f.read()
-                        lowblob = blob.lower()
-                        # Only treat as stale if it references our own script.
-                        if b"main.py" in lowblob or b"desktopcalendar" in lowblob or b"desktop calendar" in lowblob:
-                            suspicious = True
-                    except OSError:
-                        pass
+                try:
+                    with open(full, "rb") as f:
+                        blob = f.read()
+                except OSError:
+                    blob = b""
+                # Never remove a shortcut to the app that is running now: that
+                # is the installer's Start menu entry, or our own.
+                if blob and _points_here(blob):
+                    continue
+                if not candidate and blob:
+                    lowblob = blob.lower()
+                    # Only treat as stale if it references our own script.
+                    if b"main.py" in lowblob or b"desktopcalendar" in lowblob or b"desktop calendar" in lowblob:
+                        suspicious = True
                 try:
                     if candidate or suspicious:
                         os.remove(full)
@@ -121,6 +160,16 @@ def _register_windows():
     _remove_stale_windows_shortcuts()
 
     lnk = os.path.join(programs, "Desktop Calendar.lnk")
+    if is_installed():
+        # The installer made the Start menu entry and the App Paths key.
+        return True
+    if os.path.exists(lnk):
+        try:
+            with open(lnk, "rb") as f:
+                if _points_here(f.read()):
+                    return True
+        except OSError:
+            pass
     target, args, workdir, icon = _target_and_args()
 
     # Write the shortcut via a temp PowerShell script. This avoids the quoting
@@ -153,7 +202,7 @@ def _register_windows():
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
              "-File", tmp],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=30)
+            timeout=30, creationflags=_NO_WINDOW)
     except Exception:
         pass
     finally:

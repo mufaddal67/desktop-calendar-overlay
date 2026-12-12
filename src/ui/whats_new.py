@@ -13,6 +13,8 @@ NOTES = {
         "change at once. Double-click the icon for Settings, middle-click "
         "for edit mode.",
         "A Today button next to the month arrows.",
+        "A proper Windows installer: Start menu, search, starts with "
+        "Windows, uninstall from Settings > Apps.",
     ],
     "1.3.7": [
         "The updater now removes the old version before installing.",

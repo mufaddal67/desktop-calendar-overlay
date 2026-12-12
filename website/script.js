@@ -7,7 +7,7 @@
   var REPO = 'https://github.com/mufaddal67/desktop-calendar-overlay';
   var RELEASES = REPO + '/releases/latest';
   var ASSETS = {
-    win: 'DesktopCalendar-Windows.exe',
+    win: 'DesktopCalendar-Setup.exe',
     mac: 'DesktopCalendar-macOS.zip'
   };
 

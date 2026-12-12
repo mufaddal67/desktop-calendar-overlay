@@ -8,7 +8,36 @@ and with any calendar that speaks iCal (Outlook, Apple, Google links). You can
 add and edit tasks right on the overlay. It only repaints while you look at the
 desktop, so it uses little CPU.
 
-## Download and run (for friends testing it)
+## Install on Windows
+
+1. Download `DesktopCalendar-Setup.exe` from the
+   [latest release](https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest).
+2. Run it. It installs for your account only, so no admin password is needed,
+   into `%LOCALAPPDATA%\Programs\Desktop Calendar`.
+
+You then have a proper Windows app:
+
+- **Start menu and search**: type "Desktop Calendar" in Start.
+- **Starts with Windows** (ticked by default in the installer; change it later
+  under Settings > Placement > Open when I sign in). At sign-in it opens
+  quietly: no update or "what is new" boxes, just the calendar. Updates show
+  as a small tray notice instead.
+- **Runs lightly in the background**: below-normal priority, no unpacking on
+  every launch, and it hands its start-up memory back to Windows.
+- **Uninstall** from Settings > Apps, like any other app. Your settings and
+  tasks stay in your user folder.
+
+Updates install themselves: click the tray notice, and the app closes, runs
+the new installer silently and opens again.
+
+A portable `DesktopCalendar-Windows.exe` (no install) is still attached to
+each release.
+
+Building the installer: the release workflow does it. By hand, build the
+one-folder app with PyInstaller (`--onedir --name DesktopCalendar`), then run
+`iscc installer\DesktopCalendar.iss` with Inno Setup 6.
+
+## Run from source (for friends testing it)
 
 **Windows**
 

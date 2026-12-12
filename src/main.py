@@ -21,7 +21,8 @@ def _cleanup_old_files():
     """Remove leftover files from older versions and failed updates."""
     import tempfile, glob
     # Temp files left by the updater.
-    for name in ("DesktopCalendar-Windows_new.exe", "dc_update.bat"):
+    for name in ("DesktopCalendar-Windows_new.exe", "dc_update.bat",
+                 "DesktopCalendar-Setup_update.exe"):
         try:
             p = os.path.join(tempfile.gettempdir(), name)
             if os.path.exists(p):
@@ -31,11 +32,14 @@ def _cleanup_old_files():
     # Old exe copies sitting next to the running one (e.g. a downloaded
     # older version that was never removed).
     try:
-        if getattr(sys, "frozen", False):
+        from ui.register_app import is_installed
+        if getattr(sys, "frozen", False) and not is_installed():
             folder = os.path.dirname(sys.executable)
             current = os.path.basename(sys.executable).lower()
             for p in glob.glob(os.path.join(folder, "DesktopCalendar*.exe")):
-                if os.path.basename(p).lower() == current:
+                name = os.path.basename(p).lower()
+                # Keep this exe and any installer the user downloaded.
+                if name == current or "setup" in name:
                     continue
                 try:
                     os.remove(p)
@@ -86,7 +90,40 @@ def _ensure_single_instance():
         return True
 
 
+def _run_quietly():
+    """Windows: a background app should never compete with the user's work.
+
+    Below-normal priority, and the start-up memory handed back to Windows
+    once the calendar is drawn.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(),
+                                  BELOW_NORMAL_PRIORITY_CLASS)
+    except Exception:
+        pass
+
+
+def _trim_memory():
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetProcessWorkingSetSize(kernel32.GetCurrentProcess(),
+                                          ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+    except Exception:
+        pass
+
+
 def main():
+    # Started by Windows at sign-in: no boxes, just the calendar.
+    quiet = "--background" in sys.argv
+    _run_quietly()
     _cleanup_old_files()
     if not _ensure_single_instance():
         return
@@ -119,6 +156,11 @@ def main():
     # is not running.
     try:
         ensure_registered()
+    except Exception:
+        pass
+    try:
+        from ui.startup import refresh as _refresh_startup
+        _refresh_startup()
     except Exception:
         pass
     # Colours that oppose the wallpaper are picked live by the calendar
@@ -157,6 +199,16 @@ def main():
         thread = UpdateCheckThread()
 
         def on_update(version, url, notes, asset_url):
+            if not manual:
+                # No box at start-up: a quiet notice from the tray instead.
+                tray.notify("Update available",
+                            "Version {} is ready. Click here to install it."
+                            .format(version.lstrip("v")),
+                            lambda: on_update_dialog(version, url, notes, asset_url))
+                return
+            on_update_dialog(version, url, notes, asset_url)
+
+        def on_update_dialog(version, url, notes, asset_url):
             msg = QMessageBox(ov)
             msg.setWindowTitle("Update available")
             msg.setText("A new version {} is available.\nYou are running {}.".format(
@@ -207,7 +259,8 @@ def main():
     _startup_timer = QTimer()
     _startup_timer.setSingleShot(True)
     _startup_timer.timeout.connect(lambda: check_for_updates(manual=False))
-    _startup_timer.start(5000)
+    # Later after a sign-in, when the computer is busy starting everything.
+    _startup_timer.start(90000 if quiet else 8000)
 
     def show_whats_new():
         """One small box after an update, then remember the version."""
@@ -218,14 +271,17 @@ def main():
         last = current.get("last_run_version") or ""
         lines = notes_for(__version__)
         if last and last != __version__ and lines:
-            QMessageBox.information(
-                ov, "What is new in " + __version__,
-                "Desktop Calendar updated from {} to {}.\n\n".format(last, __version__)
-                + "\n".join("- " + line for line in lines))
+            text = ("Desktop Calendar updated from {} to {}.\n\n".format(last, __version__)
+                    + "\n".join("- " + line for line in lines))
+            # A tray notice; the full list opens only if it is clicked.
+            tray.notify("Updated to " + __version__, lines[0],
+                        lambda: QMessageBox.information(
+                            ov, "What is new in " + __version__, text))
         current["last_run_version"] = __version__
         save_config(current)
 
     QTimer.singleShot(2500, show_whats_new)
+    QTimer.singleShot(15000, _trim_memory)
 
     sys.exit(app.exec())
 
@@ -242,8 +298,12 @@ def _download_and_install(asset_url):
                                 "Please update manually from GitHub.")
         return
 
+    from ui.register_app import is_installed
+    installed = is_installed() or "setup" in asset_url.lower()
     current_exe = sys.executable
-    new_exe = os.path.join(tempfile.gettempdir(), "DesktopCalendar-Windows_new.exe")
+    new_exe = os.path.join(tempfile.gettempdir(),
+                           "DesktopCalendar-Setup_update.exe" if installed
+                           else "DesktopCalendar-Windows_new.exe")
 
     progress = QProgressDialog("Downloading update...", "Cancel", 0, 100)
     progress.setWindowTitle("Updating")
@@ -263,15 +323,30 @@ def _download_and_install(asset_url):
     if not download():
         return
 
-    # Create updater batch script. It waits for the app to close, removes the
-    # old version, moves the new one in place, then starts it.
     bat_path = os.path.join(tempfile.gettempdir(), "dc_update.bat")
+    if installed:
+        # Installed app: run the new installer silently once this copy has
+        # closed. It replaces the files and opens the app again.
+        with open(bat_path, "w") as f:
+            f.write("@echo off\n")
+            f.write("ping -n 4 127.0.0.1 >nul\n")
+            f.write('"{}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\n'
+                    .format(new_exe))
+            f.write('del /f /q "{}" >nul 2>&1\n'.format(new_exe))
+            f.write('del "%~f0"\n')
+        subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x08000000)  # no window
+        from PyQt6.QtWidgets import QApplication
+        QApplication.quit()
+        return
+
+    # Portable exe: a batch script waits for the app to close, removes the
+    # old version, moves the new one in place, then starts it.
     with open(bat_path, "w") as f:
         f.write("@echo off\n")
-        f.write("timeout /t 3 /nobreak >nul\n")
+        f.write("ping -n 4 127.0.0.1 >nul\n")
         f.write(":retry\n")
         f.write('del /f /q "{}" >nul 2>&1\n'.format(current_exe))
-        f.write('if exist "{}" (timeout /t 1 /nobreak >nul & goto retry)\n'.format(current_exe))
+        f.write('if exist "{}" (ping -n 2 127.0.0.1 >nul & goto retry)\n'.format(current_exe))
         f.write('move /y "{}" "{}" >nul\n'.format(new_exe, current_exe))
         # Remove any leftover temp files from older updates.
         f.write('del /f /q "{}" >nul 2>&1\n'.format(
@@ -280,7 +355,7 @@ def _download_and_install(asset_url):
         f.write('del "%~f0"\n')
 
     # Run the updater and quit
-    subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x00000008)  # DETACHED_PROCESS
+    subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x08000000)  # no window
     from PyQt6.QtWidgets import QApplication
     QApplication.quit()
 

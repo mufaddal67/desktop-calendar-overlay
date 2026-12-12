@@ -24,10 +24,29 @@ def _command():
     """The command Windows should run at sign-in."""
     exe = sys.executable
     if getattr(sys, "frozen", False):
-        return '"%s"' % exe
+        # --background: open quietly, without update or "what is new" boxes.
+        return '"%s" --background' % exe
     main_py = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                            "main.py")
     return '"%s" "%s"' % (exe, main_py)
+
+
+def refresh():
+    """Point an existing start-up entry at this copy of the app.
+
+    After an update or a move, the old entry may name a file that is gone.
+    """
+    if not is_available() or not getattr(sys, "frozen", False):
+        return
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, APP_NAME)
+    except OSError:
+        return
+    target = str(value).strip()
+    target = target[1:].split('"', 1)[0] if target.startswith('"') else target.split(" ", 1)[0]
+    if not target or not os.path.exists(target):
+        set_enabled(True)
 
 
 def is_enabled():

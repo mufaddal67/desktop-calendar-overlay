@@ -88,6 +88,8 @@ class TrayController(QObject):
         overlay.layout_callback = lambda mode: self.sync_menu()
         self._tooltip()
         self.sync_menu()
+        self._on_message = None
+        self.tray.messageClicked.connect(self._message_clicked)
         self.tray.show()
 
     # ---------- icon and tooltip ----------
@@ -107,6 +109,17 @@ class TrayController(QObject):
         if self.ov.edit_mode:
             lines.append("Edit mode on")
         self.tray.setToolTip("\n".join(lines))
+
+    def notify(self, title, text, on_click=None):
+        """A small tray notice instead of a box in the middle of the screen."""
+        self._on_message = on_click
+        if self.tray.supportsMessages() and self.tray.isVisible():
+            self.tray.showMessage(title, text, self._icon(), 8000)
+
+    def _message_clicked(self):
+        action, self._on_message = self._on_message, None
+        if action is not None:
+            action()
 
     # ---------- menu ----------
     def _action(self, menu, text, slot=None, checkable=False):

@@ -22,15 +22,32 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
-      - name: Build Windows exe
+      - name: Build the installed app (one folder)
+        # One folder starts faster and uses less disk than one file: nothing
+        # is unpacked to a temp folder on every launch.
+        run: python -m PyInstaller --noconfirm --windowed --onedir --name "DesktopCalendar" --paths src --hidden-import version --collect-all certifi --icon assets/icon.ico --add-data "assets;assets" src/main.py
+      - name: Build the portable exe (one file)
+        # Kept so versions before 1.4 can still update themselves.
         run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --collect-all certifi --icon assets/icon.ico --add-data "assets;assets" src/main.py
-      - name: Zip the exe
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (python -c "import sys; sys.path.insert(0, 'src'); from version import __version__; print(__version__)").Trim()
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\DesktopCalendar.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Zip the portable exe
         run: Compress-Archive -Path dist/DesktopCalendar-Windows.exe -DestinationPath dist/DesktopCalendar-Windows.zip
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: DesktopCalendar-Windows
           path: |
+            dist/DesktopCalendar-Setup.exe
             dist/DesktopCalendar-Windows.exe
             dist/DesktopCalendar-Windows.zip
 
@@ -104,6 +121,7 @@ jobs:
           name: Desktop Calendar ${{ github.ref_name }}
           body_path: release-notes.md
           files: |
+            dist/DesktopCalendar-Windows/DesktopCalendar-Setup.exe
             dist/DesktopCalendar-Windows/DesktopCalendar-Windows.exe
             dist/DesktopCalendar-Windows/DesktopCalendar-Windows.zip
             dist/DesktopCalendar-macOS/DesktopCalendar-macOS.zip
