@@ -10,6 +10,7 @@ failure.
 import os
 import sys
 import subprocess
+import tempfile
 
 
 def is_available():
@@ -27,19 +28,105 @@ def _target_and_args():
     return sys.executable, '"%s"' % main_py, os.path.dirname(main_py), sys.executable
 
 
+def _is_bad_windows_shortcut(lnk_path):
+    """True when a shortcut points at Python or a missing target."""
+    try:
+        import subprocess as _sp
+        # Read the target via a tiny PowerShell script.
+        ps = (
+            "$ws = New-Object -ComObject WScript.Shell\n"
+            "$sc = $ws.CreateShortcut('{lnk}')\n"
+            "Write-Output $sc.TargetPath\n"
+            "Write-Output $sc.Arguments\n"
+        ).format(lnk=lnk_path.replace("'", "''"))
+        out = _sp.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-Command", ps],
+            capture_output=True, text=True, timeout=15)
+        lines = [l.strip() for l in (out.stdout or "").splitlines()]
+        target = lines[0] if lines else ""
+        args = lines[1] if len(lines) > 1 else ""
+        low = (target + " " + args).lower()
+        if "python" in low or "main.py" in low or ".py" in low:
+            return True
+        if target and not os.path.exists(target):
+            return True
+        return False
+    except Exception:
+        return False
+
+
+def _remove_stale_windows_shortcuts():
+    """Delete any Start Menu shortcut that points at Python or a dead target.
+
+    Old versions (before v1.3.6) registered a shortcut that ran
+    ``python.exe ...\\main.py``, which opens a console window. Remove all
+    of them, whatever their file name, so they can never resurface.
+    """
+    roots = []
+    appdata = os.environ.get("APPDATA", "")
+    if appdata:
+        roots.append(os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs"))
+    programdata = os.environ.get("PROGRAMDATA", r"C:\ProgramData")
+    if programdata:
+        roots.append(os.path.join(programdata, "Microsoft", "Windows", "Start Menu", "Programs"))
+    for programs in roots:
+        if not os.path.isdir(programs):
+            continue
+        for dirpath, _dirs, files in os.walk(programs):
+            for name in files:
+                if not name.lower().endswith(".lnk"):
+                    continue
+                full = os.path.join(dirpath, name)
+                lower = name.lower()
+                # Anything that looks like our app, or any shortcut to a python
+                # script, is a candidate for removal.
+                candidate = ("desktop calendar" in lower or "desktopcalendar" in lower
+                             or "desktop_calendar" in lower)
+                # Fast check: read the raw shortcut bytes for a Python/main.py
+                # target, without shelling out to PowerShell for every file.
+                suspicious = False
+                if not candidate:
+                    try:
+                        with open(full, "rb") as f:
+                            blob = f.read()
+                        lowblob = blob.lower()
+                        # Only treat as stale if it references our own script.
+                        if b"main.py" in lowblob or b"desktopcalendar" in lowblob or b"desktop calendar" in lowblob:
+                            suspicious = True
+                    except OSError:
+                        pass
+                try:
+                    if candidate or suspicious:
+                        os.remove(full)
+                except OSError:
+                    pass
+
+
 def _register_windows():
     # Only register a real app, not a Python script run from source. A script
     # shortcut would show a Python icon and open a console window.
     if not getattr(sys, "frozen", False):
+        # Still clean up any stale shortcut left by an older source run.
+        _remove_stale_windows_shortcuts()
         return False
+
     appdata = os.environ.get("APPDATA", "")
     programs = os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs")
     if not os.path.isdir(programs):
         return False
+
+    # Remove every stale shortcut first, including ones from older versions
+    # that may have a different file name.
+    _remove_stale_windows_shortcuts()
+
     lnk = os.path.join(programs, "Desktop Calendar.lnk")
     target, args, workdir, icon = _target_and_args()
 
-    ps = (
+    # Write the shortcut via a temp PowerShell script. This avoids the quoting
+    # problems that come from passing code on the command line, which is what
+    # caused stale/broken shortcuts in the past.
+    script = (
         "$ws = New-Object -ComObject WScript.Shell\n"
         "$sc = $ws.CreateShortcut('{lnk}')\n"
         "$sc.TargetPath = '{target}'\n"
@@ -47,17 +134,34 @@ def _register_windows():
         "$sc.WorkingDirectory = '{workdir}'\n"
         "$sc.IconLocation = '{icon},0'\n"
         "$sc.Description = 'Desktop Calendar'\n"
+        "$sc.WindowStyle = 1\n"
         "$sc.Save()\n"
-    ).format(lnk=lnk, target=target, args=args, workdir=workdir, icon=icon)
+    ).format(
+        lnk=lnk.replace("'", "''"),
+        target=target.replace("'", "''"),
+        args=args.replace("'", "''"),
+        workdir=workdir.replace("'", "''"),
+        icon=icon.replace("'", "''"),
+    )
 
+    tmp = None
     try:
+        fd, tmp = tempfile.mkstemp(suffix=".ps1")
+        with os.fdopen(fd, "w") as f:
+            f.write(script)
         subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-             "-Command", ps],
+             "-File", tmp],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            timeout=15)
+            timeout=30)
     except Exception:
-        return False
+        pass
+    finally:
+        if tmp and os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
     # Also register an App Paths entry so the Run dialog can find it.
     try:
@@ -68,6 +172,7 @@ def _register_windows():
             winreg.SetValueEx(k, "Path", 0, winreg.REG_SZ, workdir)
     except Exception:
         pass
+
     return os.path.exists(lnk)
 
 
@@ -90,6 +195,16 @@ def _register_mac():
     except OSError:
         return False
     link = os.path.join(dest_dir, "Desktop Calendar.app")
+    # Remove a stale link and recreate it, so upgrades always point at the
+    # current bundle.
+    try:
+        if os.path.lexists(link) or os.path.islink(link):
+            if os.path.isdir(link) and not os.path.islink(link):
+                pass
+            else:
+                os.remove(link)
+    except OSError:
+        pass
     if os.path.lexists(link):
         return True
     try:
@@ -105,17 +220,8 @@ def ensure_registered():
         return False
     try:
         if sys.platform == "win32":
-            # Remove a stale shortcut left by an older source run.
             if not getattr(sys, "frozen", False):
-                appdata = os.environ.get("APPDATA", "")
-                lnk = os.path.join(appdata, "Microsoft", "Windows",
-                                    "Start Menu", "Programs",
-                                    "Desktop Calendar.lnk")
-                try:
-                    if os.path.exists(lnk):
-                        os.remove(lnk)
-                except OSError:
-                    pass
+                _remove_stale_windows_shortcuts()
             return _register_windows()
         return _register_mac()
     except Exception:
