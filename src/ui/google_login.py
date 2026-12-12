@@ -72,7 +72,7 @@ STEPS = [
 class GoogleLoginDialog(QDialog):
     """Three states: set up the key file, sign in, pick calendars."""
 
-    def __init__(self, parent=None, accent="#c1442e"):
+    def __init__(self, parent=None, accent="#5b8cff"):
         super().__init__(parent)
         self.accent = accent
         self.selected_calendars = []
@@ -144,8 +144,7 @@ class GoogleLoginDialog(QDialog):
                      "once, in about two minutes, and the app keeps a copy.")
 
         card = QFrame()
-        card.setStyleSheet("QFrame{background:#faf6ec;border:1px solid rgba(23,22,15,0.13);"
-                           "border-radius:12px;}")
+        card.setObjectName("Card")
         cv = QVBoxLayout(card)
         cv.setContentsMargins(16, 14, 16, 14)
         cv.setSpacing(8)
@@ -228,8 +227,7 @@ class GoogleLoginDialog(QDialog):
                          "Your browser opens for one approval. After that the app "
                          "reads your calendars by itself, like any other app.")
         note = QFrame()
-        note.setStyleSheet("QFrame{background:#faf6ec;border:1px solid rgba(23,22,15,0.13);"
-                           "border-radius:12px;}")
+        note.setObjectName("Card")
         nv = QVBoxLayout(note)
         nv.setContentsMargins(16, 14, 16, 14)
         nv.setSpacing(6)

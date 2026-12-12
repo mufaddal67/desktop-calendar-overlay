@@ -1,48 +1,28 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from PyQt6.QtCore import Qt, QRect
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
-from PyQt6.QtGui import QAction, QIcon, QPixmap, QPainter, QColor, QFont
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QApplication
 
 QApplication.setHighDpiScaleFactorRoundingPolicy(
     Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
 
 from ui.overlay import Overlay
 from ui.settings import SettingsWindow
-from ui.theme import settings_qss, DEFAULT_ACCENT
+from ui.tray import TrayController
 from ui.update_checker import UpdateCheckThread, open_release_page
 from ui.whats_new import notes_for
-from ui import startup
 from ui.register_app import ensure_registered
 from config import load as load_config, save as save_config
 from version import __version__
-
-
-def _tray_icon(accent=DEFAULT_ACCENT):
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor(accent))
-    p.setPen(Qt.PenStyle.NoPen)
-    p.drawRoundedRect(8, 12, 48, 44, 8, 8)
-    p.setBrush(QColor(255, 255, 255))
-    p.drawRoundedRect(8, 12, 48, 12, 8, 8)
-    p.setPen(QColor("#1a1b26"))
-    f = QFont("Segoe UI", 22, QFont.Weight.Bold)
-    p.setFont(f)
-    p.drawText(QRect(8, 24, 48, 32), Qt.AlignmentFlag.AlignCenter,
-               str(__import__("datetime").date.today().day))
-    p.end()
-    return QIcon(pm)
 
 
 def _cleanup_old_files():
     """Remove leftover files from older versions and failed updates."""
     import tempfile, glob
     # Temp files left by the updater.
-    for name in ("DesktopCalendar-Windows_new.exe", "dc_update.bat"):
+    for name in ("DesktopCalendar-Windows_new.exe", "dc_update.bat",
+                 "DesktopCalendar-Setup_update.exe"):
         try:
             p = os.path.join(tempfile.gettempdir(), name)
             if os.path.exists(p):
@@ -52,11 +32,14 @@ def _cleanup_old_files():
     # Old exe copies sitting next to the running one (e.g. a downloaded
     # older version that was never removed).
     try:
-        if getattr(sys, "frozen", False):
+        from ui.register_app import is_installed
+        if getattr(sys, "frozen", False) and not is_installed():
             folder = os.path.dirname(sys.executable)
             current = os.path.basename(sys.executable).lower()
             for p in glob.glob(os.path.join(folder, "DesktopCalendar*.exe")):
-                if os.path.basename(p).lower() == current:
+                name = os.path.basename(p).lower()
+                # Keep this exe and any installer the user downloaded.
+                if name == current or "setup" in name:
                     continue
                 try:
                     os.remove(p)
@@ -107,12 +90,47 @@ def _ensure_single_instance():
         return True
 
 
+def _run_quietly():
+    """Windows: a background app should never compete with the user's work.
+
+    Below-normal priority, and the start-up memory handed back to Windows
+    once the calendar is drawn.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(),
+                                  BELOW_NORMAL_PRIORITY_CLASS)
+    except Exception:
+        pass
+
+
+def _trim_memory():
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetProcessWorkingSetSize(kernel32.GetCurrentProcess(),
+                                          ctypes.c_size_t(-1), ctypes.c_size_t(-1))
+    except Exception:
+        pass
+
+
 def main():
+    # Started by Windows at sign-in: no boxes, just the calendar.
+    quiet = "--background" in sys.argv
+    _run_quietly()
     _cleanup_old_files()
     if not _ensure_single_instance():
         return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    from ui.overlay import load_bundled_fonts
+    load_bundled_fonts()
     try:
         import os as _os, sys as _sys
         _base = getattr(_sys, "_MEIPASS", _os.path.dirname(_os.path.abspath(__file__)))
@@ -140,97 +158,37 @@ def main():
         ensure_registered()
     except Exception:
         pass
-    # On the very first launch, read the wallpaper and pick an accent that
-    # opposes it, so the app stays legible.
-    if _first_run:
-        try:
-            from ui.wallpaper import auto_accent
-            _screen = app.primaryScreen()
-            if _screen is not None:
-                _accent = auto_accent(_screen.geometry(), _screen)
-                if _accent:
-                    cfg["accent"] = _accent
-                    save_config(cfg)
-        except Exception:
-            pass
+    try:
+        from ui.startup import refresh as _refresh_startup
+        _refresh_startup()
+    except Exception:
+        pass
+    # Colours that oppose the wallpaper are picked live by the calendar
+    # itself (see ui/wallpaper.py), so nothing to set up here.
     ov = Overlay(desktop_mode=True)
-
-    tray = QSystemTrayIcon(_tray_icon(cfg.get("accent", DEFAULT_ACCENT)))
-    def _status_cb(text):
-        state = "Edit mode: on" if ov.edit_mode else "Edit mode: off (view only)"
-        tray.setToolTip((text or "Desktop Calendar") + "  -  " + state)
-
-    tray.setToolTip("Desktop Calendar  -  Edit mode: off (view only)")
-    ov.status_callback = _status_cb
-    menu = QMenu()
-    menu.setStyleSheet(settings_qss(cfg.get("accent", DEFAULT_ACCENT)))
-    act_settings = QAction("Settings...")
-    menu.addAction(act_settings)
-    menu.addSeparator()
-    act_edit = QAction("Toggle edit mode")
-    act_edit.setCheckable(True)
-    act_edit.setChecked(False)
-    act_sync = QAction("Sync calendars")
-    act_show = QAction("Show / Hide")
-    act_layout = QMenu("Layout", menu)
-    _layout_actions = {}
-    for m in ("corner", "fullwall", "tray"):
-        a = QAction(m, act_layout)
-        a.setCheckable(True)
-        a.setChecked(m == cfg.get("layout", "corner"))
-        _layout_actions[m] = a
-
-        def _choose(mode=m):
-            ov.set_layout(mode)
-            for mm, aa in _layout_actions.items():
-                aa.setChecked(mm == mode)
-
-        a.triggered.connect(_choose)
-        act_layout.addAction(a)
-
-    def _update_layout_checks(mode):
-        for mm, aa in _layout_actions.items():
-            aa.setChecked(mm == mode)
-
-    ov.layout_callback = _update_layout_checks
-    act_view = QMenu("View", menu)
-    for label, key in (("Month", "month"), ("Week", "week")):
-        a = QAction(label, act_view)
-        a.triggered.connect(lambda checked=False, v=key: ov.set_view(v))
-        act_view.addAction(a)
-    act_startup = QAction("Start with Windows")
-    act_startup.setCheckable(True)
-    act_startup.setChecked(bool(cfg.get("start_with_windows", False)))
-    act_startup.setEnabled(startup.is_available())
-    act_startup.triggered.connect(lambda checked: _set_startup(ov, checked))
-    act_font = QMenu("Font", menu)
-    for f in cfg.get("fonts", ["Segoe UI"]):
-        a = QAction(f, act_font)
-        a.triggered.connect(lambda checked=False, font=f: _set_font(ov, font))
-        act_font.addAction(a)
-    # Colour options live in Settings now.
-    act_clock = QAction("12-hour clock")
-    act_clock.setCheckable(True)
-    act_clock.setChecked(not cfg.get("clock_24h", True))
-    act_clock.triggered.connect(lambda checked: _set_clock(ov, not checked))
-    act_grad = QAction("Show paper panel background")
-    act_grad.setCheckable(True)
-    act_grad.setChecked(cfg.get("gradient_enabled", False))
-    act_grad.triggered.connect(lambda checked: _set_gradient(ov, checked))
-    act_screen = QAction("Move to next screen")
-    act_screen.triggered.connect(ov.next_screen)
-    act_desktop = QAction("Stay on the desktop (behind apps)")
-    act_desktop.setCheckable(True)
-    act_desktop.setChecked(cfg.get("desktop_only", True))
-    act_desktop.triggered.connect(lambda checked: _set_desktop_only(ov, checked))
-    act_quit = QAction("Quit")
-    action_settings = None
+    tray = None
+    settings_win = None
 
     def open_settings():
-        nonlocal action_settings
-        win = SettingsWindow(load_config(), on_apply=ov.apply_settings,
+        """One Settings window: bring it back if it is already open."""
+        nonlocal settings_win
+        if settings_win is not None:
+            try:
+                if settings_win.isVisible():
+                    settings_win.showNormal()
+                    settings_win.raise_()
+                    settings_win.activateWindow()
+                    return
+            except RuntimeError:
+                pass
+        cfg_now = dict(ov.cfg)
+        win = SettingsWindow({k: v for k, v in cfg_now.items()
+                              if not str(k).startswith("_")},
+                             on_apply=tray.settings_applied,
                              on_sync=ov._sync_all)
-        action_settings = win
+        win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        settings_win = win
+        tray.settings_window = win
         win.show()
         win.raise_()
         win.activateWindow()
@@ -241,6 +199,16 @@ def main():
         thread = UpdateCheckThread()
 
         def on_update(version, url, notes, asset_url):
+            if not manual:
+                # No box at start-up: a quiet notice from the tray instead.
+                tray.notify("Update available",
+                            "Version {} is ready. Click here to install it."
+                            .format(version.lstrip("v")),
+                            lambda: on_update_dialog(version, url, notes, asset_url))
+                return
+            on_update_dialog(version, url, notes, asset_url)
+
+        def on_update_dialog(version, url, notes, asset_url):
             msg = QMessageBox(ov)
             msg.setWindowTitle("Update available")
             msg.setText("A new version {} is available.\nYou are running {}.".format(
@@ -281,51 +249,7 @@ def main():
         # Keep reference to prevent garbage collection
         ov._update_thread = thread
 
-    act_update = QAction("Check for updates")
-    act_update.triggered.connect(lambda: check_for_updates(manual=True))
-    act_settings.triggered.connect(open_settings)
-    def _toggle_edit():
-        ov.set_edit_mode(not ov.edit_mode)
-        act_edit.setChecked(ov.edit_mode)
-        _update_tray_tooltip()
-
-    act_edit.triggered.connect(_toggle_edit)
-
-    def _update_tray_tooltip():
-        base = "Desktop Calendar"
-        state = "Edit mode: on" if ov.edit_mode else "Edit mode: off (view only)"
-        tray.setToolTip(base + "  -  " + state)
-
-    ov.edit_mode_callback = lambda on: (
-        act_edit.setChecked(bool(on)),
-        _update_tray_tooltip())
-    act_sync.triggered.connect(ov._sync_all)
-    menu.addAction(act_update)
-    menu.addAction(act_edit)
-    menu.addAction(act_sync)
-    menu.addAction(act_show)
-    menu.addMenu(act_layout)
-    menu.addMenu(act_view)
-    menu.addMenu(act_font)
-    menu.addAction(act_clock)
-    menu.addAction(act_grad)
-    menu.addAction(act_screen)
-    menu.addAction(act_desktop)
-    menu.addAction(act_startup)
-    menu.addSeparator()
-    menu.addAction(act_quit)
-    tray.setContextMenu(menu)
-    def on_tray(reason):
-        if reason == QSystemTrayIcon.ActivationReason.Trigger:
-            ov.open_from_tray()
-        elif reason == QSystemTrayIcon.ActivationReason.DoubleClick:
-            open_settings()
-
-    tray.activated.connect(on_tray)
-    tray.show()
-
-    act_show.triggered.connect(lambda: (ov.hide() if ov.isVisible() else (ov.show(), ov.raise_())))
-    act_quit.triggered.connect(app.quit)
+    tray = TrayController(app, ov, open_settings, check_for_updates)
 
     if cfg.get("layout") == "tray":
         ov.hide()
@@ -335,70 +259,31 @@ def main():
     _startup_timer = QTimer()
     _startup_timer.setSingleShot(True)
     _startup_timer.timeout.connect(lambda: check_for_updates(manual=False))
-    _startup_timer.start(5000)
+    # Later after a sign-in, when the computer is busy starting everything.
+    _startup_timer.start(90000 if quiet else 8000)
 
     def show_whats_new():
         """One small box after an update, then remember the version."""
         from PyQt6.QtWidgets import QMessageBox
-        current = load_config()
+        # The calendar's own settings are the live copy: update those, so a
+        # later save from the tray does not bring the old version back.
+        current = ov.cfg
         last = current.get("last_run_version") or ""
         lines = notes_for(__version__)
         if last and last != __version__ and lines:
-            QMessageBox.information(
-                ov, "What is new in " + __version__,
-                "Desktop Calendar updated from {} to {}.\n\n".format(last, __version__)
-                + "\n".join("- " + line for line in lines))
+            text = ("Desktop Calendar updated from {} to {}.\n\n".format(last, __version__)
+                    + "\n".join("- " + line for line in lines))
+            # A tray notice; the full list opens only if it is clicked.
+            tray.notify("Updated to " + __version__, lines[0],
+                        lambda: QMessageBox.information(
+                            ov, "What is new in " + __version__, text))
         current["last_run_version"] = __version__
         save_config(current)
 
     QTimer.singleShot(2500, show_whats_new)
+    QTimer.singleShot(15000, _trim_memory)
 
     sys.exit(app.exec())
-
-
-def _set_font(ov, font):
-    cfg = load_config()
-    cfg["font_family"] = font
-    save_config(cfg)
-    ov.cfg = cfg
-    ov.update()
-
-
-def _set_clock(ov, use_24h):
-    ov.cfg["clock_24h"] = use_24h
-    save_config(ov.cfg)
-    ov.update()
-
-
-def _set_desktop_only(ov, on):
-    ov.cfg["desktop_only"] = on
-    save_config(ov.cfg)
-    ov.update()
-
-
-def _set_auto_text(ov, on):
-    ov.cfg["auto_text"] = on
-    if not on:
-        ov.cfg.pop("_auto_ink", None)
-    save_config(ov.cfg)
-    if hasattr(ov, "_sample_ink"):
-        ov._sample_ink()
-    ov.update()
-
-
-def _set_startup(ov, on):
-    started = startup.set_enabled(on)
-    ov.cfg["start_with_windows"] = bool(on) if started else startup.is_enabled()
-    save_config(ov.cfg)
-
-
-def _set_gradient(ov, on):
-    ov.cfg["gradient_enabled"] = on
-    if on and float(ov.cfg.get("opacity", 0) or 0) <= 0.01:
-        # A panel with no strength would be invisible: give it some.
-        ov.cfg["opacity"] = 0.72
-    save_config(ov.cfg)
-    ov.update()
 
 
 def _download_and_install(asset_url):
@@ -413,8 +298,12 @@ def _download_and_install(asset_url):
                                 "Please update manually from GitHub.")
         return
 
+    from ui.register_app import is_installed
+    installed = is_installed() or "setup" in asset_url.lower()
     current_exe = sys.executable
-    new_exe = os.path.join(tempfile.gettempdir(), "DesktopCalendar-Windows_new.exe")
+    new_exe = os.path.join(tempfile.gettempdir(),
+                           "DesktopCalendar-Setup_update.exe" if installed
+                           else "DesktopCalendar-Windows_new.exe")
 
     progress = QProgressDialog("Downloading update...", "Cancel", 0, 100)
     progress.setWindowTitle("Updating")
@@ -434,15 +323,30 @@ def _download_and_install(asset_url):
     if not download():
         return
 
-    # Create updater batch script. It waits for the app to close, removes the
-    # old version, moves the new one in place, then starts it.
     bat_path = os.path.join(tempfile.gettempdir(), "dc_update.bat")
+    if installed:
+        # Installed app: run the new installer silently once this copy has
+        # closed. It replaces the files and opens the app again.
+        with open(bat_path, "w") as f:
+            f.write("@echo off\n")
+            f.write("ping -n 4 127.0.0.1 >nul\n")
+            f.write('"{}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\n'
+                    .format(new_exe))
+            f.write('del /f /q "{}" >nul 2>&1\n'.format(new_exe))
+            f.write('del "%~f0"\n')
+        subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x08000000)  # no window
+        from PyQt6.QtWidgets import QApplication
+        QApplication.quit()
+        return
+
+    # Portable exe: a batch script waits for the app to close, removes the
+    # old version, moves the new one in place, then starts it.
     with open(bat_path, "w") as f:
         f.write("@echo off\n")
-        f.write("timeout /t 3 /nobreak >nul\n")
+        f.write("ping -n 4 127.0.0.1 >nul\n")
         f.write(":retry\n")
         f.write('del /f /q "{}" >nul 2>&1\n'.format(current_exe))
-        f.write('if exist "{}" (timeout /t 1 /nobreak >nul & goto retry)\n'.format(current_exe))
+        f.write('if exist "{}" (ping -n 2 127.0.0.1 >nul & goto retry)\n'.format(current_exe))
         f.write('move /y "{}" "{}" >nul\n'.format(new_exe, current_exe))
         # Remove any leftover temp files from older updates.
         f.write('del /f /q "{}" >nul 2>&1\n'.format(
@@ -451,7 +355,7 @@ def _download_and_install(asset_url):
         f.write('del "%~f0"\n')
 
     # Run the updater and quit
-    subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x00000008)  # DETACHED_PROCESS
+    subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x08000000)  # no window
     from PyQt6.QtWidgets import QApplication
     QApplication.quit()
 

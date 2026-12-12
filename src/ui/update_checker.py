@@ -77,19 +77,7 @@ class UpdateCheckThread(QThread):
                 tag = data.get("tag_name", "")
                 url = data.get("html_url", "")
                 notes = data.get("body", "") or ""
-                # Find the Windows exe download URL
-                asset_url = ""
-                for asset in data.get("assets", []):
-                    name = asset.get("name", "").lower()
-                    if name.endswith(".exe") and "windows" in name:
-                        asset_url = asset.get("browser_download_url", "")
-                        break
-                # Fallback: any .exe
-                if not asset_url:
-                    for asset in data.get("assets", []):
-                        if asset.get("name", "").lower().endswith(".exe"):
-                            asset_url = asset.get("browser_download_url", "")
-                            break
+                asset_url = _pick_asset(data.get("assets", []))
                 from version import __version__
                 latest = parse_version(tag)
                 current = parse_version(__version__)
@@ -101,6 +89,28 @@ class UpdateCheckThread(QThread):
             except Exception as exc:
                 last_err = exc
         self.check_failed.emit(str(last_err) if last_err else "Unknown error")
+
+
+def _pick_asset(assets):
+    """The Windows download that fits this copy of the app.
+
+    Installed copies update with the installer (DesktopCalendar-Setup.exe);
+    the portable exe updates with the portable exe.
+    """
+    try:
+        from ui.register_app import is_installed
+        installed = is_installed()
+    except Exception:
+        installed = False
+    exes = [(a.get("name", "").lower(), a.get("browser_download_url", ""))
+            for a in assets if a.get("name", "").lower().endswith(".exe")]
+    setup = [u for n, u in exes if "setup" in n]
+    portable = [u for n, u in exes if "setup" not in n and "windows" in n]
+    if installed and setup:
+        return setup[0]
+    if not installed and portable:
+        return portable[0]
+    return (setup or portable or [u for _n, u in exes] or [""])[0]
 
 
 def open_release_page(url):

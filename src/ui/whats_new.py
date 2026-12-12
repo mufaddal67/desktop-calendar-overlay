@@ -1,6 +1,21 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.4.0": [
+        "A new, cleaner look: a glass panel, rounded days, and Limelight, "
+        "the same font as the website.",
+        "Colours now stand out against your wallpaper: today, the date line "
+        "and the outline of every day use the wallpaper's opposite colour.",
+        "The calendar starts a little more solid (38% glass) so it is easy "
+        "to see.",
+        "The Settings preview is now the real calendar on your own wallpaper.",
+        "The tray menu works again: layout, view, glass, font and clock "
+        "change at once. Double-click the icon for Settings, middle-click "
+        "for edit mode.",
+        "A Today button next to the month arrows.",
+        "A proper Windows installer: Start menu, search, starts with "
+        "Windows, uninstall from Settings > Apps.",
+    ],
     "1.3.7": [
         "The updater now removes the old version before installing.",
     ],

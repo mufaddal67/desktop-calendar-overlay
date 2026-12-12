@@ -8,7 +8,36 @@ and with any calendar that speaks iCal (Outlook, Apple, Google links). You can
 add and edit tasks right on the overlay. It only repaints while you look at the
 desktop, so it uses little CPU.
 
-## Download and run (for friends testing it)
+## Install on Windows
+
+1. Download `DesktopCalendar-Setup.exe` from the
+   [latest release](https://github.com/mufaddal67/desktop-calendar-overlay/releases/latest).
+2. Run it. It installs for your account only, so no admin password is needed,
+   into `%LOCALAPPDATA%\Programs\Desktop Calendar`.
+
+You then have a proper Windows app:
+
+- **Start menu and search**: type "Desktop Calendar" in Start.
+- **Starts with Windows** (ticked by default in the installer; change it later
+  under Settings > Placement > Open when I sign in). At sign-in it opens
+  quietly: no update or "what is new" boxes, just the calendar. Updates show
+  as a small tray notice instead.
+- **Runs lightly in the background**: below-normal priority, no unpacking on
+  every launch, and it hands its start-up memory back to Windows.
+- **Uninstall** from Settings > Apps, like any other app. Your settings and
+  tasks stay in your user folder.
+
+Updates install themselves: click the tray notice, and the app closes, runs
+the new installer silently and opens again.
+
+A portable `DesktopCalendar-Windows.exe` (no install) is still attached to
+each release.
+
+Building the installer: the release workflow does it. By hand, build the
+one-folder app with PyInstaller (`--onedir --name DesktopCalendar`), then run
+`iscc installer\DesktopCalendar.iss` with Inno Setup 6.
+
+## Run from source (for friends testing it)
 
 **Windows**
 
@@ -24,8 +53,15 @@ desktop, so it uses little CPU.
 2. Open Terminal in that folder and run `bash run_mac.command`. It installs
    the packages and starts the app.
 
-The tray icon sits near the clock. Right-click it for the menu. Left-click it
-to show or hide the calendar.
+The tray icon sits near the clock and shows today's date.
+
+- **Right-click**: the menu. Layout, view, glass panel strength, font, clock,
+  wallpaper colours, edit mode and sync all work straight from there, and the
+  ticks always show what is in use.
+- **Left-click**: show the calendar (in the tray layout it pops up above the
+  tray and closes when you click away).
+- **Double-click**: open Settings.
+- **Middle-click**: turn edit mode on or off.
 
 To remove it, quit from the tray menu and delete the folder. Settings live in
 `~/.desktop_calendar.json`; tasks live in `~/.desktop_calendar_tasks.json`.
@@ -45,53 +81,65 @@ by hand. Keep the unzipped folder in a simple path such as
 
 ## Settings
 
-Right-click the tray icon and choose `Settings...`. One list of parts sits on
-the left. Pick a part and it opens in the same window; `Main settings` takes you
-back.
+Right-click the tray icon and choose `Settings...`, or double-click the icon.
+Pages sit in a sidebar on the left. On the right, a live preview shows the real
+calendar on your own wallpaper, at the spot it sits on your screen, and
+changes as you edit.
 
-- **Placement**: corner card, full wallpaper or tray only; month view or week
-  view; which screen; stay on the desktop behind other apps; keep the desktop
-  icons in front of it (full wallpaper); edge snap; fade in; start with Windows;
-  put it back in the corner.
+- **Appearance**: match colours to the wallpaper, the glass panel (on by
+  default at 38%) and its strength, a custom panel tint, accent and text
+  colours, task colours, font and size, and dark mode for the Settings window.
+  The default font is Limelight, the same as the website; it ships with the
+  app (`assets/fonts`, SIL Open Font License) and shows titles in capitals.
+  Click a colour for the spectrum. Right-click it to pick a colour from the
+  screen with the dropper.
+- **Placement**: corner card, full wallpaper or tray only; month or week view;
+  which screen; stay on the desktop behind other apps; keep the desktop icons
+  in front of it (full wallpaper); edge snap; fade in; open at sign-in; put it
+  back in the corner.
 - **Clock**: show the clock, 24-hour or 12-hour time, drag the clock, reset its
   position.
-- **Colours**: the paper panel (off by default), panel strength and its two
-  colours, text colour, font and font size, accent colour, task palette. Click
-  a colour for the spectrum. Right-click it to pick a colour from the screen
-  with the dropper.
-
-The text colour follows the wallpaper: the app reads the pixels behind the
-calendar and uses light text on a dark wallpaper, dark text on a light one. It
-looks again when the wallpaper changes. Pick a colour yourself to take over;
-`Read the text colour from the wallpaper` in **Colours** turns it back on.
-
-On a dark wallpaper the accent and your task colours get brighter too, so the
-date line, today's outline and the task dots stay clear. They keep the hue you
-picked; only the lightness changes.
 - **Calendars**: add, remove and enable calendars, sync now, sync interval,
   duplicate removal.
 - **Days**: pick a day and open it, or click any day on the calendar.
 
+### Colours that stand out against your wallpaper
+
+The app reads the wallpaper pixels behind the calendar and picks colours that
+oppose them:
+
+- text is light on a dark wallpaper and dark on a light one;
+- the accent, used for today, the date line and the outline around every day,
+  is the wallpaper's opposite hue, bright on a dark wallpaper and deep on a
+  light one;
+- the glass panel takes a deep or pale tint of the wallpaper, so the text
+  lifts off it without hiding the desktop.
+
+It looks again every few minutes, so a new wallpaper is picked up by itself.
+Picking an accent or text colour yourself turns the matching option off.
+
 Press `Apply` to keep the window open, `Save` to close it, or `Cancel` to leave
-the settings as they were.
+the settings as they were (it asks first when something is unsaved).
 
 ## Week view and search
 
 The tray menu has `View`: pick `Week` for seven days, each with room for its
-tasks, or `Month` for the whole month. Click the arrows to move one week. Click
-any day to open it.
+tasks, or `Month` for the whole month. Click the round arrows (or use the arrow
+keys) to move; `Today` (or the T key) jumps back. Click any day to open it.
 
 In the day window a search box sits above the task list. Type a few letters to
 show only the tasks that match. The place of each task is kept, so ticking,
 editing and deleting still touch the right one.
 
-The app starts transparent: nothing sits behind the calendar, so your wallpaper
-shows through. Turn on `Show a paper panel` in **Colours** when you want a card.
+The calendar sits on a sheet of tinted glass (38% by default), so it is easy
+to see from the first launch while the wallpaper still shows through. Change
+the strength, or turn it off, from `Glass panel` in the tray menu or in
+**Appearance**.
 
 ## Layouts
 
 - `corner`: compact widget in the top-right, draggable.
-- `fullwall`: calendar covers the whole wallpaper, transparent.
+- `fullwall`: calendar covers the whole wallpaper.
 - `tray`: hidden until you click the tray icon.
 
 With `Stay on the desktop` on (the default), the calendar stays on the desktop
@@ -220,7 +268,8 @@ not a real Mac test.
 
 ```
 src/
-  main.py              entry point + tray menu
+  main.py              entry point
+  ui/tray.py           tray icon, its menu and mouse actions
   config.py            settings
   storage.py           local task store, merge and duplicate removal
   calendar_model.py    month grid

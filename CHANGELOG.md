@@ -3,6 +3,56 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.4.0
+
+- New look: a glass panel behind the calendar, rounded day tiles, a round
+  today badge and pill-shaped tasks.
+- Limelight, the website's title font, is now the app's default font and
+  ships with the app (assets/fonts, SIL Open Font License). With Limelight
+  the month, weekday and date line are shown in capitals; small task text
+  stays in a clean sans so it is easy to read. Settings titles use it too.
+- Colours that oppose the wallpaper: the app reads the wallpaper behind the
+  calendar and uses its opposite hue for today, the date line and the outline
+  of every day; text is light on dark wallpapers and dark on light ones; the
+  panel takes a tint of the wallpaper. It looks again every few minutes.
+- The glass panel is on by default at 38%, so the calendar is easy to see on
+  first launch (the old 20% default never showed, because the panel was off).
+- Settings: new sidebar layout, light and dark themes, and a live preview that
+  draws the real calendar on your own wallpaper at its place on the screen.
+- Tray menu fixed: picking a layout passed the wrong value and broke the
+  calendar; every option now applies at once, saves, and keeps an open
+  Settings window in step. Ticks are read fresh each time the menu opens.
+- Tray icon: double-click opens Settings, middle-click toggles edit mode, and
+  the icon's date changes at midnight. Settings opens once instead of stacking
+  windows.
+- Tray layout pops up above the tray and closes when you click away, without
+  changing your layout setting.
+- Windows installer (`DesktopCalendar-Setup.exe`): installs per user with no
+  admin prompt, adds a Start menu entry that Windows Search finds, an entry
+  in Settings > Apps with an uninstaller, start at sign-in (on by default) and
+  an optional desktop shortcut. Updates run the installer silently.
+- Quieter in the background: started at sign-in it opens with no boxes;
+  update and "what is new" notices are tray notifications; below-normal
+  priority; one-folder build so nothing is unpacked on each launch; start-up
+  memory handed back to Windows; desktop checks every 2 s and none while
+  hidden.
+- Start menu fix: the clean-up of old shortcuts could delete the app's own
+  shortcut; it now keeps any shortcut to the running app, and PowerShell no
+  longer flashes a window. A start-up entry that points at a missing file is
+  repaired.
+- A Today button (and the T key) jumps back to the current month or week.
+- Faster drawing: tasks are read once per redraw instead of once per day cell,
+  and the calendar redraws once a minute instead of every second.
+- Fixes: "Reset clock position" works again; Apply re-enables after a change;
+  Settings no longer loses unsaved edits when it is minimised and restored;
+  the "What is new" box no longer comes back after a tray change; the day
+  window's colour picker shows colour chips; months with five weeks no longer
+  leave an empty row.
+
+## 1.3.10
+
+- Fixed the Start Menu opening a terminal instead of the app.
+
 ## 1.3.7
 
 - The updater now removes the old version before installing the new one.

@@ -210,7 +210,7 @@
         <div class="sec-head" data-reveal>
           <span class="kicker">03 — Set up</span>
           <h2 class="h2">Three minutes, and you are done.</h2>
-          <p>No installer. No account to create. No email to confirm.</p>
+          <p>A small installer, no admin rights. No account to create. No email to confirm.</p>
         </div>
 
         <ol class="steps">
@@ -218,7 +218,7 @@
             <span class="step-n">01</span>
             <div class="step-body">
               <h3>Download the file for your system</h3>
-              <p>Windows gets one <code>.exe</code>. macOS gets a <code>.app</code> in a zip. Both are self-contained builds — Python is already inside.</p>
+              <p>Windows gets a small installer: the app lands in the Start menu, shows up in search, starts quietly with Windows, and can be removed from Settings &gt; Apps. macOS gets a <code>.app</code> in a zip. Python is already inside both.</p>
             </div>
             <div class="step-art">
               <div class="file-card">
@@ -226,8 +226,8 @@
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5.6 10.6 4.5v7H3zM11.7 4.3 21 3v8.5h-9.3zM3 12.7h7.6v7L3 18.5zM11.7 12.7H21V21l-9.3-1.3z"/></svg>
                 </span>
                 <span class="file-txt">
-                  <b>DesktopCalendar-Windows.exe</b>
-                  <i>62 MB · signed build</i>
+                  <b>DesktopCalendar-Setup.exe</b>
+                  <i>Installer · no admin needed</i>
                 </span>
               </div>
               <div class="file-progress"><span></span></div>
@@ -264,14 +264,14 @@
             <span class="step-n">03</span>
             <div class="step-body">
               <h3>Make it look like yours</h3>
-              <p>Right-click the tray icon and open Settings. Choose a layout, colours, font, opacity and the calendars you want on the wall.</p>
+              <p>Double-click the tray icon to open Settings. Choose a layout, glass strength, font and the calendars you want on the wall. Colours that stand out against your wallpaper are picked for you.</p>
             </div>
             <div class="step-art">
               <div class="mini-settings">
                 <div class="ms-head">Settings</div>
                 <div class="ms-row"><span>Layout</span><span class="seg"><i class="on">Corner</i><i>Wall</i></span></div>
-                <div class="ms-row"><span>Opacity</span><span class="slider"><i style="width:72%"></i></span></div>
-                <div class="ms-row"><span>Accent</span><span class="swatches"><i style="background:#c1442e"></i><i style="background:#3f5d4b"></i><i style="background:#2f5d8a"></i><i style="background:#8a6a2f"></i></span></div>
+                <div class="ms-row"><span>Glass</span><span class="slider"><i style="width:38%"></i></span></div>
+                <div class="ms-row"><span>Accent</span><span class="swatches"><i style="background:#5b8cff"></i><i style="background:#ff6b6b"></i><i style="background:#3ecf8e"></i><i style="background:#b07cff"></i></span></div>
               </div>
             </div>
           </li>
@@ -357,10 +357,11 @@
           <div class="row-text" data-reveal>
             <span class="row-kicker">Make it yours</span>
             <h3>Colours, fonts, and quiet controls.</h3>
-            <p>The settings window is one list of parts on the left, not a maze of tabs. Pick a part, change what you need, then press Save. Choose a gradient for the widget, a font that suits your screen, and how strong the background should be.</p>
+            <p>Settings is a sidebar of pages with a live preview beside them: the real calendar, drawn on your own wallpaper, at the spot it sits on your screen. Change a colour or the glass strength and watch it update before you press Save.</p>
             <ul class="ticks">
+              <li>Colours that stand out against your wallpaper</li>
+              <li>Glass panel, light and dark Settings</li>
               <li>Colour picker, plus a screen dropper</li>
-              <li>Text colour that reads on any wallpaper</li>
               <li>Month view or week view</li>
               <li>A search box in the day window</li>
               <li>Start with Windows, if you want it</li>
@@ -371,13 +372,23 @@
           <figure class="row-art" data-reveal style="--d:100ms">
             <div class="settings-card">
               <div class="set-wrap">
-                <div class="set-nav"><span class="on">Colours</span><span>Placement</span><span>Clock</span><span>Calendars</span><span>Days</span></div>
+                <div class="set-nav">
+                  <strong>DESKTOP CALENDAR</strong>
+                  <span class="on">Appearance</span><span>Placement</span><span>Clock</span><span>Calendars</span><span>Days</span>
+                </div>
                 <div class="set-body">
-                <div class="set-row"><label>Gradient</label><span class="switch on"></span></div>
-                <div class="set-row"><label>Background strength</label><span class="slider"><i style="width:38%"></i></span></div>
-                <div class="set-row"><label>Font scale</label><span class="slider"><i style="width:62%"></i></span></div>
-                <div class="set-row"><label>Gradient colours</label><span class="grad-pick"><i style="background:linear-gradient(135deg,#c1442e,#8a6a2f)"></i><i style="background:linear-gradient(135deg,#3f5d4b,#2f5d8a)"></i></span></div>
-                <div class="set-actions"><span class="ghost-btn">Cancel</span><span class="solid-btn">Save</span></div>
+                  <div class="set-title">APPEARANCE</div>
+                  <div class="set-group">
+                    <div class="set-row"><label>Colours that stand out against my wallpaper</label><span class="check on"></span></div>
+                    <div class="set-row"><label>Glass panel</label><span class="slider"><i style="width:38%"></i></span><span class="set-val">38%</span></div>
+                    <div class="set-row"><label>Accent</label><span class="chip" style="background:#5b8cff">#5B8CFF</span></div>
+                    <div class="set-row"><label>Task colours</label><span class="swatches"><i style="background:#5b8cff"></i><i style="background:#ff6b6b"></i><i style="background:#ffb547"></i><i style="background:#3ecf8e"></i><i style="background:#b07cff"></i></span></div>
+                  </div>
+                  <div class="set-actions"><span class="ghost-btn">Cancel</span><span class="solid-btn">Save</span></div>
+                </div>
+                <div class="set-preview">
+                  <span class="set-cap">LIVE PREVIEW</span>
+                  <div class="set-shot"><div class="wallpaper"><span class="orb o1"></span><span class="orb o2"></span><span class="orb o3"></span><div class="cal" data-cal data-month="2026-12"></div></div></div>
                 </div>
               </div>
             </div>
@@ -425,8 +436,8 @@
             </span>
             <h3>Windows</h3>
             <p class="dl-sub">Windows 10 and 11 · 64-bit</p>
-            <span class="dl-file">DesktopCalendar-Windows.exe</span>
-            <span class="dl-btn">Download .exe
+            <span class="dl-file">DesktopCalendar-Setup.exe</span>
+            <span class="dl-btn">Download installer
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M12 4v13m0 0 5-5m-5 5-5-5"/></svg>
             </span>
           </a>
@@ -456,7 +467,7 @@
           </div>
           <div class="note">
             <h4>Updates</h4>
-            <p>The app asks GitHub for the latest release when it starts and shows a small prompt if a newer version exists. On Windows it can install the update by itself and restart.</p>
+            <p>The app asks GitHub for the latest release and shows a quiet notice from the tray when a newer version exists. Click it and, on Windows, the update installs itself and the app reopens.</p>
           </div>
           <div class="note">
             <h4>Prefer the source?</h4>

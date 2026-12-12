@@ -11,8 +11,8 @@ import colorsys
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication
 
-DARK_INK = "#1c1a17"
-LIGHT_INK = "#f4efe4"
+DARK_INK = "#14161b"
+LIGHT_INK = "#f5f7fb"
 
 # Mean brightness under this value counts as a dark wallpaper.
 DARK_BELOW = 118
@@ -71,7 +71,6 @@ def _mac_wallpaper():
     if sys.platform != "darwin":
         return ""
     try:
-        import Cocoa
         from Cocoa import NSScreen, NSWorkspace
         ws = NSWorkspace.sharedWorkspace()
         for screen in NSScreen.screens():
@@ -84,15 +83,6 @@ def _mac_wallpaper():
     except Exception:
         pass
     return ""
-
-
-def _wallpaper_path():
-    if sys.platform == "win32":
-        path, _ = _windows_wallpaper()
-        return path, _windows_wallpaper()[1] if False else None
-    if sys.platform == "darwin":
-        return _mac_wallpaper(), "fill"
-    return "", "fill"
 
 
 def _virtual_rect():
@@ -133,29 +123,41 @@ def _image_points(img_w, img_h, scr, rect, style, cols=11, rows=9):
     return pts
 
 
-def _wallpaper_style():
-    if sys.platform == "win32":
-        _, style = _windows_wallpaper()
-        return style
-    return "fill"
-
-
-def _sample_wallpaper_colors(rect, screen):
-    """Samples straight from the wallpaper file, with no window on top."""
+def wallpaper_image():
+    """The desktop wallpaper as a QImage and its fit style, or (None, "")."""
     if sys.platform == "win32":
         path, style = _windows_wallpaper()
     elif sys.platform == "darwin":
-        path = _mac_wallpaper()
-        style = "fill"
+        path, style = _mac_wallpaper(), "fill"
     else:
-        return []
+        return None, ""
     if not path or not os.path.exists(path):
-        return []
+        return None, ""
     img = QImage(path)
     if img.isNull():
+        return None, ""
+    return img.convertToFormat(QImage.Format.Format_RGB32), style
+
+
+def solid_background():
+    """Windows: the plain desktop colour, when there is no picture."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Control Panel\Colors") as key:
+            value, _ = winreg.QueryValueEx(key, "Background")
+        r, g, b = (int(x) for x in str(value).split()[:3])
+        return (r, g, b)
+    except Exception:
+        return None
+
+
+def colors_from_image(img, style, scr, rect):
+    """Pixel colours of the wallpaper image under one screen rectangle."""
+    if img is None or img.isNull():
         return []
-    img = img.convertToFormat(QImage.Format.Format_RGB32)
-    scr = screen.geometry()
     if style == "span":
         scr = _virtual_rect() or scr
         style = "fill"
@@ -165,6 +167,15 @@ def _sample_wallpaper_colors(rect, screen):
         c = img.pixelColor(x, y)
         colors.append((c.red(), c.green(), c.blue()))
     return colors
+
+
+def _sample_wallpaper_colors(rect, screen):
+    """Samples straight from the wallpaper file, with no window on top."""
+    img, style = wallpaper_image()
+    if img is None:
+        solid = solid_background()
+        return [solid] if solid else []
+    return colors_from_image(img, style, screen.geometry(), rect)
 
 
 def _screen_colors(screen, rect):
@@ -206,37 +217,66 @@ def _sample_colors(rect, screen):
     return colors
 
 
-def auto_ink(rect, screen=None):
+def palette_from_colors(colors):
+    """Colours that stand out against a patch of wallpaper.
+
+    Returns a dict:
+      dark    - True when the wallpaper is dark
+      ink     - text colour: light on dark wallpaper, dark on light
+      accent  - the wallpaper's opposite hue, bright on dark and deep on light;
+                used for today, the date line and the outline of every day
+      tint    - glass panel colour: a deep or pale version of the wallpaper,
+                so the panel lifts the text without hiding the desktop
+    """
+    if not colors:
+        return None
+    bright = _median_brightness(colors)
+    dark = bright < DARK_BELOW
+    r = sum(c[0] for c in colors) / len(colors) / 255.0
+    g = sum(c[1] for c in colors) / len(colors) / 255.0
+    b = sum(c[2] for c in colors) / len(colors) / 255.0
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    if s < 0.12:
+        # Grey or black-and-white wallpaper: no hue to oppose, so use a
+        # clear blue that reads on both.
+        ah = 0.58
+    else:
+        ah = (h + 0.5) % 1.0
+    if dark:
+        ar, ag, ab = colorsys.hls_to_rgb(ah, 0.70, 0.90)
+        tr, tg, tb = colorsys.hls_to_rgb(h, 0.07, min(s, 0.35))
+    else:
+        ar, ag, ab = colorsys.hls_to_rgb(ah, 0.40, 0.85)
+        tr, tg, tb = colorsys.hls_to_rgb(h, 0.97, min(s, 0.30))
+
+    def _hex(x, y, z):
+        return "#%02x%02x%02x" % (int(round(x * 255)), int(round(y * 255)),
+                                  int(round(z * 255)))
+
+    return {
+        "dark": dark,
+        "ink": LIGHT_INK if dark else DARK_INK,
+        "accent": _hex(ar, ag, ab),
+        "tint": _hex(tr, tg, tb),
+    }
+
+
+def analyze(rect, screen=None):
+    """Read the wallpaper under rect and return palette_from_colors()."""
     if screen is None:
         app = QApplication.instance()
         screen = app.primaryScreen() if app is not None else None
     if screen is None or rect.width() <= 0 or rect.height() <= 0:
         return None
-    colors = _sample_colors(rect, screen)
-    bright = _median_brightness(colors)
-    if bright is None:
-        return None
-    return LIGHT_INK if bright < DARK_BELOW else DARK_INK
+    return palette_from_colors(_sample_colors(rect, screen))
+
+
+def auto_ink(rect, screen=None):
+    pal = analyze(rect, screen)
+    return pal["ink"] if pal else None
 
 
 def auto_accent(rect, screen=None):
-    """Pick an accent colour that opposes the wallpaper's average colour."""
-    if screen is None:
-        app = QApplication.instance()
-        screen = app.primaryScreen() if app is not None else None
-    if screen is None or rect.width() <= 0 or rect.height() <= 0:
-        return None
-    colors = _sample_colors(rect, screen)
-    if not colors:
-        return None
-    r = sum(c[0] for c in colors) / len(colors)
-    g = sum(c[1] for c in colors) / len(colors)
-    b = sum(c[2] for c in colors) / len(colors)
-    h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    # Oppose the wallpaper hue.
-    h = (h + 0.5) % 1.0
-    # Keep it vivid and readable.
-    s = max(0.55, min(0.85, s if s > 0.2 else 0.65))
-    v = 0.78 if v < 0.5 else 0.62
-    rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
-    return "#%02x%02x%02x" % (int(rr * 255), int(gg * 255), int(bb * 255))
+    """An accent colour that opposes the wallpaper's average colour."""
+    pal = analyze(rect, screen)
+    return pal["accent"] if pal else None
