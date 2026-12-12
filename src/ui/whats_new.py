@@ -2,6 +2,8 @@
 
 NOTES = {
     "1.5.1": [
+        "Switching between Full wallpaper and Corner no longer makes the "
+        "calendar disappear.",
         "Changing the screen resolution or scaling no longer leaves the "
         "calendar out of place.",
         "The calendar stays on the desktop and never covers your apps.",

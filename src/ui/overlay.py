@@ -265,8 +265,27 @@ def _pin_bottom(msg_ptr):
         return
     wp = _WINPOS.from_address(msg.lParam)
     if not wp.flags & 0x0004:          # SWP_NOZORDER not set: a z-order change
-        wp.hwndInsertAfter = wintypes.HWND(1)   # HWND_BOTTOM
+        # Just above the desktop, never under it (that would hide it).
+        slot = _desktop_slot_cached(msg.hWnd)
+        wp.hwndInsertAfter = wintypes.HWND(slot)
         wp.flags |= 0x0010             # SWP_NOACTIVATE
+
+
+_SLOT = [0.0, 1]
+
+
+def _desktop_slot_cached(hwnd):
+    """desktop_slot(), looked up at most twice a second."""
+    now = time.time()
+    if now - _SLOT[0] > 0.5:
+        try:
+            from win.desktop_parent import desktop_slot
+            s = desktop_slot(hwnd)
+            _SLOT[1] = int(s) if s else 1
+        except Exception:
+            _SLOT[1] = 1
+        _SLOT[0] = now
+    return _SLOT[1]
 
 
 def open_link(url):
@@ -729,7 +748,7 @@ class Overlay(QWidget):
         mode = self.layout_mode
         # Always check: the shell has many desktop layers, and a window that
         # stays in any of them cannot be clicked or dragged.
-        if mode != "fullwall" and (self._on_desktop or self.isVisible()):
+        if mode != "fullwall":
             self._detach_desktop()
         if mode == "fullwall":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
@@ -868,6 +887,42 @@ class Overlay(QWidget):
             except Exception:
                 pass
         QTimer.singleShot(250, self._sample_ink)
+        for _ms in (900, 2500):
+            QTimer.singleShot(_ms, self._ensure_visible)
+        self.update()
+
+    def _ensure_visible(self):
+        """After a layout switch, make sure the calendar can actually be seen.
+
+        Switching between full wallpaper and corner moves the window on and
+        off the wallpaper layer. If anything went wrong on the way (left in
+        the wallpaper layer, hidden, see-through, off screen), put it right.
+        """
+        if self.preview or self.layout_mode not in ("corner", "fullwall"):
+            return
+        if self._user_hidden:
+            return
+        if self.layout_mode == "corner":
+            if sys.platform == "win32":
+                try:
+                    from win.desktop_parent import is_on_desktop_layer
+                    if is_on_desktop_layer(int(self.winId())):
+                        self._detach_desktop()
+                except Exception:
+                    pass
+            if not self.isVisible():
+                self.show()
+            if self._anim is None or self._anim.state() != self._anim.State.Running:
+                self.setWindowOpacity(1.0)
+            self._clamp_to_screen()
+        else:
+            if not self.isVisible():
+                self.show()
+            if self.geometry() != self._wall_rect():
+                self.setGeometry(self._wall_rect())
+            if self.windowOpacity() < 0.3:
+                self.setWindowOpacity(1.0 if self.edit_mode else 0.6)
+        self._drop_to_bottom()
         self.update()
 
     def set_edit_mode(self, on):

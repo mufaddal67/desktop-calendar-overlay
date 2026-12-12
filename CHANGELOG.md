@@ -5,6 +5,12 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.1
 
+- Switching between Full wallpaper and Corner no longer leaves the calendar
+  invisible. The app used to send the window to the very bottom of the
+  window stack, which after the wallpaper layer was used is *under* the
+  wallpaper. It now goes just above the desktop, always detaches from the
+  wallpaper layer when leaving Full wallpaper, and checks a moment after
+  every layout change that the calendar is really visible.
 - Follows display changes: when the resolution, scaling, taskbar size or
   monitors change, full wallpaper resizes to the new screen and the corner
   widget keeps its place relative to the screen (top-right stays top-right)
