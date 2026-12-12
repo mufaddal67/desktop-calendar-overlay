@@ -47,9 +47,9 @@ jobs:
           pip3 install -r mac/requirements-mac.txt
           pip3 install pyinstaller
       - name: Build macOS app
-        run: python3 -m PyInstaller --noconfirm --windowed --name "DesktopCalendar-macOS" --paths src --hidden-import version mac/main.py
+        run: python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" --paths src --hidden-import version mac/main.py
       - name: Zip app
-        run: cd dist && zip -r DesktopCalendar-macOS.zip DesktopCalendar-macOS.app
+        run: cd dist && zip -r DesktopCalendar-macOS.zip "Desktop Calendar.app"
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

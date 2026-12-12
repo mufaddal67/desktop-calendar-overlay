@@ -14,6 +14,7 @@ from ui.theme import settings_qss, DEFAULT_ACCENT
 from ui.update_checker import UpdateCheckThread, open_release_page
 from ui.whats_new import notes_for
 from ui import startup
+from ui.register_app import ensure_registered
 from config import load as load_config, save as save_config
 from version import __version__
 
@@ -41,6 +42,12 @@ def main():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     cfg = load_config()
+    # Make sure the app shows up in the Start menu / Spotlight even when it
+    # is not running.
+    try:
+        ensure_registered()
+    except Exception:
+        pass
     ov = Overlay(desktop_mode=True)
 
     tray = QSystemTrayIcon(_tray_icon(cfg.get("accent", DEFAULT_ACCENT)))

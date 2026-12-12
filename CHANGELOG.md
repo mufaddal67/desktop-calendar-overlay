@@ -3,6 +3,11 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.5
+
+- The app now adds itself to the Windows Start menu (and to ~/Applications on
+  macOS), so typing its name finds it even when it is not running.
+
 ## 1.2.4
 
 - Edit mode now really takes clicks in full wall with the desktop icons in
