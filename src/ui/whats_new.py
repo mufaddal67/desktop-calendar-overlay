@@ -2,6 +2,8 @@
 
 NOTES = {
     "1.5.1": [
+        "Changing the screen resolution or scaling no longer leaves the "
+        "calendar out of place.",
         "The calendar stays on the desktop and never covers your apps.",
         "Updates no longer fail with a certificate error on some PCs.",
         "Full wallpaper no longer covers the taskbar.",

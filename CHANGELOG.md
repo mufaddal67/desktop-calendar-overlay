@@ -5,6 +5,10 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.1
 
+- Follows display changes: when the resolution, scaling, taskbar size or
+  monitors change, full wallpaper resizes to the new screen and the corner
+  widget keeps its place relative to the screen (top-right stays top-right)
+  while staying fully visible. Wallpaper colours are read again.
 - The calendar never comes in front of other apps any more. On Windows every
   attempt to raise it (clicking it, Win+D, Alt+Tab, an app closing, a click
   on the tray icon) is turned into "stay at the bottom", so it only shows on

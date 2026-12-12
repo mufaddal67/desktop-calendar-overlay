@@ -606,6 +606,16 @@ class Overlay(QWidget):
         self._sync_timer.timeout.connect(self._sync_all)
         self._sync_timer.start(self.cfg.get("sync_interval_minutes", 15) * 60 * 1000)
         QTimer.singleShot(2000, self._sync_all)
+        # Follow resolution, scaling, taskbar and monitor changes.
+        self._screen_area = QRect(self._screen().availableGeometry())
+        self._screen_timer = QTimer(self)
+        self._screen_timer.setSingleShot(True)
+        self._screen_timer.timeout.connect(self._screens_changed)
+        app = QApplication.instance()
+        app.screenAdded.connect(self._watch_screen)
+        app.screenRemoved.connect(lambda _s: self._screen_timer.start(600))
+        for s in QApplication.screens():
+            self._watch_screen(s)
         self.update()
 
     # ---- window setup ----
@@ -624,6 +634,47 @@ class Overlay(QWidget):
         if 0 <= idx < len(screens):
             return screens[idx]
         return QApplication.primaryScreen()
+
+    def _watch_screen(self, screen):
+        later = lambda *_a: self._screen_timer.start(600)
+        screen.geometryChanged.connect(later)
+        screen.availableGeometryChanged.connect(later)
+        screen.logicalDotsPerInchChanged.connect(later)
+        self._screen_timer.start(600)
+
+    def _screens_changed(self):
+        """The resolution, scaling, taskbar or monitors changed: fit again.
+
+        Full wallpaper takes the new size. The corner widget keeps its place
+        relative to the screen (a widget in the top-right corner stays in the
+        top-right corner) and stays fully on screen. Colours are read again,
+        because the wallpaper is scaled differently now.
+        """
+        new = QRect(self._screen().availableGeometry())
+        old = self._screen_area
+        self._screen_area = new
+        if self.layout_mode == "fullwall":
+            if self.isVisible():
+                self.setGeometry(self._wall_rect())
+                self._drop_to_bottom()
+        elif self.layout_mode == "corner" and self.isVisible():
+            w, h = self.width(), self.height()
+            if old is not None and old.isValid() and old != new:
+                free_x = max(1, old.width() - w)
+                free_y = max(1, old.height() - h)
+                fx = min(1.0, max(0.0, (self.x() - old.x()) / free_x))
+                fy = min(1.0, max(0.0, (self.y() - old.y()) / free_y))
+                self.move(int(new.x() + fx * max(0, new.width() - w)),
+                          int(new.y() + fy * max(0, new.height() - h)))
+            self._clamp_to_screen()
+            if self._window_offset:
+                self._window_offset = [self.x(), self.y()]
+                self.cfg["window_pos"] = [self.x(), self.y()]
+                save_config(self.cfg)
+            self._drop_to_bottom()
+        self._tasks = None
+        QTimer.singleShot(400, self._sample_ink)
+        self.update()
 
     def _wall_rect(self):
         """Full wallpaper size: the screen minus the taskbar / dock."""
