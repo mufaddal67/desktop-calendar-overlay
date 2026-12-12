@@ -8,8 +8,8 @@ set through PyObjC:
   would swallow clicks if it sat under the icons);
 - on every Space, not moved by Mission Control, left out of Cmd+Tab.
 
-Edit mode and the Tray-only pop-up use the normal level so they can be used
-like any window. Every call is best-effort: without PyObjC nothing breaks,
+The Tray-only pop-up uses the normal level so it opens over apps. Edit mode
+stays on the desktop: it only takes clicks where the calendar is visible. Every call is best-effort: without PyObjC nothing breaks,
 the calendar is just a normal window.
 """
 import sys

@@ -5,6 +5,8 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.1
 
+- Edit mode no longer brings the calendar in front of your apps: it stays
+  behind them, so you can only edit it where you can actually see it.
 - macOS fixes: the calendar now really sits on the desktop (just above the
   icons, behind every app, on every Space, out of Cmd+Tab); the desktop code
   was written before but never called, so the calendar was a normal window
