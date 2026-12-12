@@ -3,6 +3,25 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.6.1
+
+- Settings redesign. Switches replace tick boxes, the sidebar has icons, the
+  app logo and links to What's new and the website, and every section sits in
+  its own card with the title inside. Number boxes are sized to their values.
+- Calendars page: four tiles (Google, Apple iCloud, Outlook, any other .ics)
+  with a Connected badge, a "Your calendars" card with an empty state, and the
+  list shows each calendar's name and kind instead of its secret address
+  (hover to see it).
+- Quick accent colours next to the colour picker.
+- Ctrl+S (Cmd+S on macOS) saves Settings.
+- After an update that skipped a version, the "What's new" notice lists the
+  changes of every version in between.
+- macOS: the built-in .heic dynamic wallpapers are read through AppKit when
+  Qt cannot open them, so wallpaper-matched colours work there too. Settings
+  says "menu bar" instead of "tray", hides the Windows-only "icons in front"
+  option, and shows a macOS file path example.
+- Running from source now finds the app icon.
+
 ## 1.6.0
 
 - Outlook sign-in works for everyone: the app now has its own Microsoft

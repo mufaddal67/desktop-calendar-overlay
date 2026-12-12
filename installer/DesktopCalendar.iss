@@ -13,7 +13,7 @@
 ;   iscc /DAppVersion=1.5.0 installer\DesktopCalendar.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.6.0"
+  #define AppVersion "1.6.1"
 #endif
 #define AppName "Desktop Calendar"
 #define AppExe "DesktopCalendar.exe"
