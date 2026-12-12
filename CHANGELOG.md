@@ -5,6 +5,11 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.1
 
+- The calendar never comes in front of other apps any more. On Windows every
+  attempt to raise it (clicking it, Win+D, Alt+Tab, an app closing, a click
+  on the tray icon) is turned into "stay at the bottom", so it only shows on
+  the desktop. The tray click no longer brings it to the front for 20
+  seconds. Edit mode and the Tray-only layout still come forward on purpose.
 - Fixed updates failing with "CERTIFICATE_VERIFY_FAILED: unable to get
   issuer certificate" on some PCs (often antivirus or a company network that
   checks HTTPS). The app now verifies downloads the way Windows and macOS do

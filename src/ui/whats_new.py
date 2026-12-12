@@ -2,6 +2,7 @@
 
 NOTES = {
     "1.5.1": [
+        "The calendar stays on the desktop and never covers your apps.",
         "Updates no longer fail with a certificate error on some PCs.",
         "Full wallpaper no longer covers the taskbar.",
         "Week view no longer hangs off the edge of the screen.",

@@ -245,6 +245,30 @@ def _swatch_icon(color, size=14):
     return QIcon(pm)
 
 
+_WINPOS = None
+
+
+def _pin_bottom(msg_ptr):
+    """Rewrite a WM_WINDOWPOSCHANGING message so the window stays at the bottom."""
+    global _WINPOS
+    import ctypes
+    from ctypes import wintypes
+    if _WINPOS is None:
+        class WINDOWPOS(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND), ("hwndInsertAfter", wintypes.HWND),
+                        ("x", ctypes.c_int), ("y", ctypes.c_int),
+                        ("cx", ctypes.c_int), ("cy", ctypes.c_int),
+                        ("flags", ctypes.c_uint)]
+        _WINPOS = WINDOWPOS
+    msg = wintypes.MSG.from_address(msg_ptr)
+    if msg.message != 0x0046:          # WM_WINDOWPOSCHANGING
+        return
+    wp = _WINPOS.from_address(msg.lParam)
+    if not wp.flags & 0x0004:          # SWP_NOZORDER not set: a z-order change
+        wp.hwndInsertAfter = wintypes.HWND(1)   # HWND_BOTTOM
+        wp.flags |= 0x0010             # SWP_NOACTIVATE
+
+
 def open_link(url):
     """Open a meeting link in the browser or its app."""
     if not url:
@@ -1756,21 +1780,47 @@ class Overlay(QWidget):
         """Show the calendar from the tray icon.
 
         In the tray layout it pops up above the tray, like a menu, and closes
-        again when it loses focus. Other layouts just come to the front for a
-        moment.
+        again when it loses focus. The desktop layouts never come in front of
+        other apps: the calendar is only made visible again on the desktop.
         """
         self._user_hidden = False
+        if self.layout_mode != "tray":
+            self.show()
+            self._drop_to_bottom()
+            QTimer.singleShot(300, self._sample_ink)
+            self.update()
+            return
         self._quiet_until = time.time() + 20
-        if self.layout_mode == "tray":
-            w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)
-            geo = self._screen().availableGeometry()
-            self.resize(w, h)
-            self.move(geo.right() - w - 12, geo.bottom() - h - 12)
+        w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)
+        geo = self._screen().availableGeometry()
+        self.resize(w, h)
+        self.move(geo.right() - w - 12, geo.bottom() - h - 12)
         self.show()
         self.raise_()
         self.activateWindow()
         QTimer.singleShot(300, self._sample_ink)
         self.update()
+
+    def _pinned_to_desktop(self):
+        """True while the calendar must stay under every other window."""
+        return (not self.preview and self.layout_mode in ("corner", "fullwall")
+                and self._desktop_only() and not self.edit_mode
+                and not self._dialog_open)
+
+    def nativeEvent(self, event_type, message):
+        """Windows: refuse every attempt to bring the calendar in front.
+
+        Clicking the calendar, Win+D, Alt+Tab or another app closing all ask
+        Windows to move it up the stack. Each such move passes through
+        WM_WINDOWPOSCHANGING first; here it is turned into "go to the bottom",
+        so the calendar never covers another app, not even for a moment.
+        """
+        if sys.platform == "win32" and self._pinned_to_desktop():
+            try:
+                _pin_bottom(int(message))
+            except Exception:
+                pass
+        return super().nativeEvent(event_type, message)
 
     def changeEvent(self, event):
         super().changeEvent(event)
