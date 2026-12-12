@@ -3,6 +3,12 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.0
+
+- Apple iCloud sign-in with an app-specific password.
+- Settings backup file; sync defaults to every 5 minutes.
+- Dark mode toggle in Settings.
+
 ## 1.2.9
 
 - Apple iCloud calendars can be added with a public link.

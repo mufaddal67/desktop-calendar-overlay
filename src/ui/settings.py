@@ -10,12 +10,13 @@ from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout,
                              QListWidget, QListWidgetItem, QSpinBox,
                              QDoubleSpinBox, QSlider, QStackedWidget, QWidget,
                              QDateEdit, QColorDialog, QMessageBox, QFileDialog,
-                             QFrame, QScrollArea)
+                             QFrame, QScrollArea, QInputDialog)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
 from storage import dedupe_all, tasks_for
 from ui.overlay import DayDetailDialog, ScreenEyedropper, Overlay
+from integrations.apple_calendar import list_calendars as apple_list_calendars
 from ui.startup import (is_available as startup_available,
                         is_enabled as startup_enabled,
                         set_enabled as set_startup)
@@ -357,6 +358,7 @@ class SettingsWindow(QDialog):
         self.cb_edge_snap = QCheckBox("Snap to screen edges when I drag it")
         self.cb_fade_in = QCheckBox("Fade in when it appears")
         self.cb_startup = QCheckBox("Start the app when I sign in to Windows")
+        self.cb_dark_mode = QCheckBox("Use dark mode for this window")
         if not startup_available():
             self.cb_startup.setEnabled(False)
             self.cb_startup.setText("Start the app when I sign in (Windows only)")
@@ -369,6 +371,7 @@ class SettingsWindow(QDialog):
         behave.form.addRow(self.cb_edge_snap)
         behave.form.addRow(self.cb_fade_in)
         behave.form.addRow(self.cb_startup)
+        behave.form.addRow(self.cb_dark_mode)
         v.addWidget(behave)
 
         pos = _section("Position")
@@ -491,6 +494,18 @@ class SettingsWindow(QDialog):
         goog.addWidget(self.btn_google, 0)
         goog.addWidget(self.lbl_google, 1)
         v.addLayout(goog)
+
+        apple_row = QHBoxLayout()
+        apple_row.setSpacing(12)
+        self.btn_apple = QPushButton("Sign in with Apple...")
+        self.btn_apple.clicked.connect(self._apple_login)
+        lbl_apple = QLabel("Apple iCloud: sign in with your Apple ID and an "
+                           "app-specific password.")
+        lbl_apple.setObjectName("Hint")
+        lbl_apple.setWordWrap(True)
+        apple_row.addWidget(self.btn_apple, 0)
+        apple_row.addWidget(lbl_apple, 1)
+        v.addLayout(apple_row)
 
         self.lst_cal = QListWidget()
         self.lst_cal.setMinimumHeight(140)
@@ -731,6 +746,7 @@ class SettingsWindow(QDialog):
         self.cb_view.setCurrentIndex(max(0, idx))
         if self.cb_startup.isEnabled():
             self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
+        self.cb_dark_mode.setChecked(bool(c.get("dark_mode", False)))
         f = c.get("font_family", "Segoe UI")
         if self.cb_font.findText(f) < 0:
             self.cb_font.addItem(f)
@@ -753,6 +769,8 @@ class SettingsWindow(QDialog):
         super().showEvent(event)
         self.load_values()
         apply_dark_title_bar(self)
+        if self.cfg.get("dark_mode"):
+            self.setStyleSheet("QWidget{background:#1a1a1a;color:#f3efe6;}")
         self._init_preview()
         self._wire_preview()
         self._update_preview()
@@ -810,6 +828,41 @@ class SettingsWindow(QDialog):
                 same[0]["enabled"] = True
             else:
                 self.calendars.append(cal)
+        self._reload_cals()
+        self._apply(quiet=True)
+        if self.on_sync:
+            self.on_sync()
+
+    def _apple_login(self):
+        user, ok = QInputDialog.getText(
+            self, "Apple Sign In", "Apple ID (email):")
+        if not ok or not user.strip():
+            return
+        pwd, ok = QInputDialog.getText(
+            self, "Apple Sign In",
+            "App-specific password (from account.apple.com):",
+            QLineEdit.EchoMode.Password)
+        if not ok or not pwd.strip():
+            return
+        try:
+            cals = apple_list_calendars(user.strip(), pwd.strip())
+        except Exception as e:
+            QMessageBox.warning(self, "Apple Sign In",
+                                "Could not sign in: " + str(e))
+            return
+        for name, url in cals:
+            same = [c for c in self.calendars
+                    if c.get("type") == "apple" and c.get("value") == url]
+            if same:
+                same[0]["enabled"] = True
+                same[0]["apple_user"] = user.strip()
+                same[0]["apple_pass"] = pwd.strip()
+            else:
+                self.calendars.append({"name": name or "Apple Calendar",
+                                       "type": "apple", "value": url,
+                                       "color": "#9ece6a", "enabled": True,
+                                       "apple_user": user.strip(),
+                                       "apple_pass": pwd.strip()})
         self._reload_cals()
         self._apply(quiet=True)
         if self.on_sync:
@@ -900,6 +953,7 @@ class SettingsWindow(QDialog):
         c["keep_icons_on_top"] = self.cb_icons_on_top.isChecked()
         c["view"] = self.cb_view.currentData() or "month"
         c["start_with_windows"] = self.cb_startup.isChecked()
+        c["dark_mode"] = self.cb_dark_mode.isChecked()
         c["font_family"] = self.cb_font.currentText() or "Segoe UI"
         c["font_scale"] = float(self.spin_scale.value())
         c["screen_index"] = max(0, self.cb_screen.currentIndex())

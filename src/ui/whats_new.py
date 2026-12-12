@@ -1,6 +1,10 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.0": [
+        "Apple iCloud sign-in added (app-specific password).",
+        "Settings backup added; faster sync (5 min); dark mode toggle.",
+    ],
     "1.2.9": [
         "Apple iCloud calendars can now be added via a public link.",
     ],

@@ -3,6 +3,7 @@ import json
 import os
 
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar.json")
+BACKUP_PATH = CONFIG_PATH + ".bak"
 
 # Bump this when the default look changes, so old configs pick it up once.
 LOOK_VERSION = 2
@@ -33,7 +34,7 @@ DEFAULTS = {
     "desktop_only": True,         # keep the calendar on the desktop, behind apps
     "keep_icons_on_top": False,   # full wallpaper: leave the desktop icons in front
     "google_calendar_id": "primary",
-    "sync_interval_minutes": 15,
+    "sync_interval_minutes": 5,
     "dedupe_sync": True,          # remove duplicates from many calendars
     "calendars": [],             # [{name, type, value, color, enabled}]
     "task_colors": ["#c1442e", "#b07d2b", "#3f5d4b", "#2f4858",
@@ -93,6 +94,12 @@ def _migrate_look(data):
 
 
 def load():
+    if not os.path.exists(CONFIG_PATH) and os.path.exists(BACKUP_PATH):
+        try:
+            import shutil
+            shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+        except Exception:
+            pass
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH) as f:
@@ -116,5 +123,12 @@ def save(cfg):
     cfg.setdefault("look_version", LOOK_VERSION)
     # Keys that start with "_" are live values, found again each start.
     data = {k: v for k, v in cfg.items() if not str(k).startswith("_")}
+    # Keep a backup so settings survive a bad update or a broken file.
+    try:
+        if os.path.exists(CONFIG_PATH):
+            import shutil
+            shutil.copy2(CONFIG_PATH, BACKUP_PATH)
+    except Exception:
+        pass
     with open(CONFIG_PATH, "w") as f:
         json.dump(data, f, indent=2)

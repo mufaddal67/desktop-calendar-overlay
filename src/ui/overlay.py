@@ -19,6 +19,7 @@ from storage import (merge_external, prune_sources, tasks_for, add_task,
 from calendar_model import month_grid, MONTHS, DAYS, today
 from integrations.google_calendar import is_available as g_ok, fetch_events as g_fetch
 from integrations.ical import parse_ics
+from integrations.apple_calendar import fetch_events as apple_fetch
 from ui.theme import settings_qss, apply_dark_title_bar
 
 CARD_RADIUS = 22
@@ -714,6 +715,14 @@ class Overlay(QWidget):
                         evs = g_fetch(calendar_id=value or "primary",
                                       source=src,
                                       default_color=cal.get("color"))
+                    elif ctype == "apple":
+                        user = cal.get("apple_user") or ""
+                        pwd = cal.get("apple_pass") or ""
+                        if not user or not pwd:
+                            errors.append(name + ": Apple sign-in needed")
+                            continue
+                        evs = apple_fetch(user, pwd, value, source=src,
+                                          default_color=cal.get("color"))
                     elif value and (os.path.exists(value) or value.startswith("http")):
                         evs = parse_ics(value, source=src,
                                         default_color=cal.get("color"))
