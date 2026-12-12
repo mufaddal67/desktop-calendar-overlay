@@ -1,6 +1,11 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.4": [
+        "Edit mode now really takes clicks: in full wall with icons on top, "
+        "turning edit mode on puts the calendar above the icons so you can "
+        "open days. The tray menu shows whether edit mode is on or off.",
+    ],
     "1.2.3": [
         "Toggle edit mode from the tray: off makes the calendar see-through "
         "and lets clicks reach the icons behind it.",

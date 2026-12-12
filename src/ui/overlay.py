@@ -352,6 +352,7 @@ class Overlay(QWidget):
         self.view_year = self.now.year
         self.view_month = self.now.month
         self.edit_mode = False
+        self.edit_mode_callback = None
         self.desktop_mode = desktop_mode
         self.layout_mode = self.cfg.get("layout", "corner")
         self.status_callback = None
@@ -539,10 +540,12 @@ class Overlay(QWidget):
         self.update()
 
     def set_edit_mode(self, on):
-        self.edit_mode = on
+        self.edit_mode = bool(on)
         if self.layout_mode == "fullwall":
             if on:
-                # Editable: the calendar takes clicks, so a day can be opened.
+                # Editable: take the calendar off the wallpaper layer so it sits
+                # above the desktop icons and takes clicks on its days.
+                self._detach_desktop()
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                                   False)
                 self.setWindowOpacity(1.0)
@@ -550,15 +553,23 @@ class Overlay(QWidget):
                 self.activateWindow()
             else:
                 # View only: let clicks reach the desktop icons behind it, and
-                # make it a little more see-through so they show.
+                # make it a little more see-through so they show. In icon mode
+                # the calendar goes back on the wallpaper layer, under the icons.
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                                   True)
                 self.setWindowOpacity(0.6)
+                if self.cfg.get("keep_icons_on_top"):
+                    self._settle_layer()
         else:
             # Corner and tray modes always take clicks.
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                               False)
             self.setWindowOpacity(1.0)
+        if self.edit_mode_callback is not None:
+            try:
+                self.edit_mode_callback(self.edit_mode)
+            except Exception:
+                pass
         self.update()
 
     def showEvent(self, event):

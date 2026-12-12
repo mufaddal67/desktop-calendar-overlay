@@ -3,6 +3,13 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.4
+
+- Edit mode now really takes clicks in full wall with the desktop icons in
+  front. Turning edit mode on lifts the calendar above the icons so you can
+  open days; turning it off drops it back under the icons and makes it
+  see-through. The tray menu shows whether edit mode is on or off.
+
 ## 1.2.3
 
 - Toggle edit mode from the tray now also changes the look: when it is off

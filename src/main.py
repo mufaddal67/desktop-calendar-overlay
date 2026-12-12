@@ -44,14 +44,20 @@ def main():
     ov = Overlay(desktop_mode=True)
 
     tray = QSystemTrayIcon(_tray_icon(cfg.get("accent", DEFAULT_ACCENT)))
-    tray.setToolTip("Desktop Calendar")
-    ov.status_callback = tray.setToolTip
+    def _status_cb(text):
+        state = "Edit mode: on" if ov.edit_mode else "Edit mode: off (view only)"
+        tray.setToolTip((text or "Desktop Calendar") + "  -  " + state)
+
+    tray.setToolTip("Desktop Calendar  -  Edit mode: off (view only)")
+    ov.status_callback = _status_cb
     menu = QMenu()
     menu.setStyleSheet(settings_qss(cfg.get("accent", DEFAULT_ACCENT)))
     act_settings = QAction("Settings...")
     menu.addAction(act_settings)
     menu.addSeparator()
     act_edit = QAction("Toggle edit mode")
+    act_edit.setCheckable(True)
+    act_edit.setChecked(False)
     act_sync = QAction("Sync calendars")
     act_show = QAction("Show / Hide")
     act_layout = QMenu("Layout", menu)
@@ -172,7 +178,21 @@ def main():
     act_update = QAction("Check for updates")
     act_update.triggered.connect(lambda: check_for_updates(manual=True))
     act_settings.triggered.connect(open_settings)
-    act_edit.triggered.connect(lambda: ov.set_edit_mode(not ov.edit_mode))
+    def _toggle_edit():
+        ov.set_edit_mode(not ov.edit_mode)
+        act_edit.setChecked(ov.edit_mode)
+        _update_tray_tooltip()
+
+    act_edit.triggered.connect(_toggle_edit)
+
+    def _update_tray_tooltip():
+        base = "Desktop Calendar"
+        state = "Edit mode: on" if ov.edit_mode else "Edit mode: off (view only)"
+        tray.setToolTip(base + "  -  " + state)
+
+    ov.edit_mode_callback = lambda on: (
+        act_edit.setChecked(bool(on)),
+        _update_tray_tooltip())
     act_sync.triggered.connect(ov._sync_all)
     menu.addAction(act_update)
     menu.addAction(act_edit)
