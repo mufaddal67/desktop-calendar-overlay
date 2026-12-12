@@ -43,11 +43,8 @@ _lock = threading.Lock()
 
 
 def _ssl():
-    try:
-        import certifi
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
-        return ssl.create_default_context()
+    from net import ssl_context
+    return ssl_context()
 
 
 def client_id():

@@ -13,15 +13,8 @@ import urllib.error
 
 
 def _ssl_context():
-    try:
-        import certifi
-        return ssl.create_default_context(cafile=certifi.where())
-    except Exception:
-        pass
-    try:
-        return ssl.create_default_context()
-    except Exception:
-        return ssl._create_unverified_context()
+    from net import ssl_context
+    return ssl_context()
 
 BASE_URL = "https://caldav.icloud.com/"
 

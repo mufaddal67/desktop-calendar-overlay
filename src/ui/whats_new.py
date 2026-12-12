@@ -2,6 +2,7 @@
 
 NOTES = {
     "1.5.1": [
+        "Updates no longer fail with a certificate error on some PCs.",
         "Full wallpaper no longer covers the taskbar.",
         "Week view no longer hangs off the edge of the screen.",
         "The clock can't be dragged off screen any more.",

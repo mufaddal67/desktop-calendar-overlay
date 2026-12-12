@@ -5,6 +5,13 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.1
 
+- Fixed updates failing with "CERTIFICATE_VERIFY_FAILED: unable to get
+  issuer certificate" on some PCs (often antivirus or a company network that
+  checks HTTPS). The app now verifies downloads the way Windows and macOS do
+  (truststore), for updates and calendar sync alike, and shows a real
+  progress bar. If a download is still blocked, it offers to open the
+  download page in the browser. Copies older than 1.5.1 need one manual
+  install of DesktopCalendar-Setup.exe from the website to get this fix.
 - Full wallpaper no longer covers the taskbar: it fills the screen's work
   area, so the taskbar (and the macOS dock) stays visible and usable.
 - Switching the corner widget to the wider week view, or moving it to

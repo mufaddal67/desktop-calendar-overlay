@@ -312,12 +312,36 @@ def _download_and_install(asset_url):
     progress.setValue(0)
 
     def download():
+        from net import download as fetch
+        from PyQt6.QtWidgets import QApplication
+
+        def step(done, total):
+            if total:
+                progress.setValue(min(99, int(done * 100 / total)))
+            QApplication.processEvents()
+
         try:
-            urllib.request.urlretrieve(asset_url, new_exe)
+            if not fetch(asset_url, new_exe, progress=step,
+                         cancelled=progress.wasCanceled):
+                progress.close()
+                return False
             progress.setValue(100)
             return True
         except Exception as exc:
-            QMessageBox.warning(None, "Download failed", str(exc))
+            progress.close()
+            # Some antivirus or network setups block the download inside the
+            # app. The browser gets through, so offer that instead.
+            from ui.update_checker import open_release_page
+            box = QMessageBox(QMessageBox.Icon.Warning, "Download failed",
+                              "The update could not be downloaded inside the app.\n\n"
+                              "Open the download page in your browser instead? "
+                              "Run DesktopCalendar-Setup.exe from there.")
+            box.setDetailedText(str(exc))
+            box.setStandardButtons(QMessageBox.StandardButton.Open
+                                   | QMessageBox.StandardButton.Cancel)
+            box.button(QMessageBox.StandardButton.Open).setText("Open download page")
+            if box.exec() == QMessageBox.StandardButton.Open:
+                open_release_page(None)
             return False
 
     if not download():
