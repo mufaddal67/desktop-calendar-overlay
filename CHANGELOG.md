@@ -3,6 +3,10 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.2
+
+- Added a proper app icon for Windows and macOS.
+
 ## 1.3.1
 
 - The app opens on sign-in by default.

@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.2": [
+        "The app now has a proper icon on Windows and macOS.",
+    ],
     "1.3.1": [
         "The app now opens on sign-in by default.",
         "It is registered in the Start menu so you can open it when closed.",

@@ -41,6 +41,15 @@ def _tray_icon(accent=DEFAULT_ACCENT):
 def main():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    try:
+        import os as _os, sys as _sys
+        _base = getattr(_sys, "_MEIPASS", _os.path.dirname(_os.path.abspath(__file__)))
+        _icon = _os.path.join(_base, "assets", "icon.png")
+        if _os.path.exists(_icon):
+            from PyQt6.QtGui import QIcon
+            app.setWindowIcon(QIcon(_icon))
+    except Exception:
+        pass
     import os as _os
     _config_path = _os.path.join(_os.path.expanduser("~"), ".desktop_calendar.json")
     _first_run = not _os.path.exists(_config_path)
