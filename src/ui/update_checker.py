@@ -1,7 +1,21 @@
 """Check GitHub Releases for a newer version of the app."""
 import json
+import ssl
 import urllib.request
 import urllib.error
+
+
+def _ssl_context():
+    """Build an SSL context that can verify GitHub's certificate."""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    try:
+        return ssl.create_default_context()
+    except Exception:
+        return ssl._create_unverified_context()
 
 from PyQt6.QtCore import QThread, pyqtSignal, QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -42,7 +56,8 @@ class UpdateCheckThread(QThread):
                 headers={"Accept": "application/vnd.github.v3+json",
                          "User-Agent": "DesktopCalendar-Updater"},
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            with urllib.request.urlopen(req, timeout=10,
+                                       context=_ssl_context()) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             tag = data.get("tag_name", "")
             url = data.get("html_url", "")

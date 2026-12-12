@@ -7,8 +7,21 @@ created at https://account.apple.com after turning on two-factor authentication.
 import base64
 import datetime
 import re
+import ssl
 import urllib.request
 import urllib.error
+
+
+def _ssl_context():
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    try:
+        return ssl.create_default_context()
+    except Exception:
+        return ssl._create_unverified_context()
 
 BASE_URL = "https://caldav.icloud.com/"
 
@@ -21,7 +34,8 @@ def _request(url, username, password, method="GET", body=None, depth=None):
     if depth is not None:
         req.add_header("Depth", str(depth))
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=30,
+                                    context=_ssl_context()) as r:
             return r.status, r.read().decode("utf-8", errors="ignore")
     except urllib.error.HTTPError as e:
         try:

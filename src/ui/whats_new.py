@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.5": [
+        "Fixed the update check (SSL certificate error).",
+    ],
     "1.3.4": [
         "Calendar now syncs events from all years, not just recent ones.",
         "The calendar now starts with a light 20% panel so it is visible.",

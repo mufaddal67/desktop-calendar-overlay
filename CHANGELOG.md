@@ -3,6 +3,10 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.5
+
+- Fixed the update check SSL certificate error.
+
 ## 1.3.4
 
 - Calendar sync now includes events from all years.

@@ -1,10 +1,23 @@
 """iCal (.ics) loader for local files and remote URLs (Outlook/Apple/Google export)."""
-import os, datetime, re, urllib.request
+import os, datetime, re, ssl, urllib.request
+
+
+def _ssl_context():
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+    try:
+        return ssl.create_default_context()
+    except Exception:
+        return ssl._create_unverified_context()
 
 
 def _fetch_text(path_or_url):
     if path_or_url.startswith("http://") or path_or_url.startswith("https://"):
-        with urllib.request.urlopen(path_or_url, timeout=20) as r:
+        with urllib.request.urlopen(path_or_url, timeout=20,
+                                   context=_ssl_context()) as r:
             return r.read().decode("utf-8", errors="ignore")
     if os.path.exists(path_or_url):
         with open(path_or_url, encoding="utf-8", errors="ignore") as f:
