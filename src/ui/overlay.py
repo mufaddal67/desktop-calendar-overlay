@@ -646,6 +646,20 @@ class Overlay(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        if sys.platform == "darwin":
+            # A Tool window hides whenever another app is in front on macOS.
+            self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
+
+    def _mac_level(self):
+        """macOS: desktop level, or the normal level while it must be used."""
+        if sys.platform != "darwin" or self.preview:
+            return
+        try:
+            from macos.desktop import set_level
+            set_level(self, self.layout_mode in ("corner", "fullwall")
+                      and self._desktop_only() and not self.edit_mode)
+        except Exception:
+            pass
 
     def _screen(self):
         screens = QApplication.screens()
@@ -713,6 +727,9 @@ class Overlay(QWidget):
 
     def _drop_to_bottom(self):
         """Send the widget behind every app at once, without a delay."""
+        if sys.platform == "darwin":
+            self._mac_level()
+            return
         if sys.platform != "win32" or self.layout_mode not in ("corner", "fullwall"):
             return
         if not self._desktop_only() or self.edit_mode or self._dialog_open:
@@ -951,6 +968,7 @@ class Overlay(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                               False)
             self.setWindowOpacity(1.0)
+        self._mac_level()
         if self.edit_mode_callback is not None:
             try:
                 self.edit_mode_callback(self.edit_mode)
@@ -960,6 +978,8 @@ class Overlay(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if sys.platform == "darwin":
+            QTimer.singleShot(0, self._mac_level)
         if self.layout_mode == "fullwall":
             QTimer.singleShot(0, self._show_fullwall)
         if self.cfg.get("fade_in", True) and not self._faded and self.layout_mode != "fullwall":

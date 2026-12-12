@@ -2,6 +2,7 @@
 
 NOTES = {
     "1.5.1": [
+        "macOS: the calendar stays on the desktop, and it can open at sign-in.",
         "Switching between Full wallpaper and Corner no longer makes the "
         "calendar disappear.",
         "Changing the screen resolution or scaling no longer leaves the "

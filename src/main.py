@@ -67,24 +67,21 @@ def _ensure_single_instance():
             return True
         except Exception:
             return True
-    # macOS / others: best-effort lock file.
-    import tempfile
+    # macOS / others: an OS file lock. It is released when the process ends,
+    # even after a crash, so a stale lock (or a reused process id, which the
+    # old pid file mistook for a running copy) can never stop the app opening.
     try:
-        lock = os.path.join(tempfile.gettempdir(), ".desktop_calendar.lock")
-        if os.path.exists(lock):
-            try:
-                with open(lock) as f:
-                    pid = int(f.read().strip())
-                # Check if that process is still alive.
-                try:
-                    os.kill(pid, 0)
-                    return False
-                except OSError:
-                    pass
-            except Exception:
-                pass
-        with open(lock, "w") as f:
-            f.write(str(os.getpid()))
+        import fcntl
+        lock_path = os.path.join(os.path.expanduser("~"), ".desktop_calendar.lock")
+        fh = open(lock_path, "w")
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            fh.close()
+            return False
+        fh.write(str(os.getpid()))
+        fh.flush()
+        _ensure_single_instance._lock = fh
         return True
     except Exception:
         return True
