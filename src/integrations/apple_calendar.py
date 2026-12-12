@@ -161,25 +161,10 @@ def fetch_events(username, password, calendar_url, source="apple",
     combined = "\n".join(data_blocks)
     # unescape CDATA
     combined = combined.replace("<![CDATA[", "").replace("]]>", "")
-    out = {}
-    for block in combined.split("BEGIN:VEVENT"):
-        if "END:VEVENT" not in block:
-            continue
-        summary = ""
-        dtstart = ""
-        m = re.search(r"SUMMARY:(.*)", block)
-        if m:
-            summary = m.group(1).strip()
-        m = re.search(r"DTSTART[^:]*:(\d{8}(?:T\d{6})?)", block)
-        if m:
-            dtstart = m.group(1)
-        if not dtstart:
-            continue
-        date_str = f"{dtstart[0:4]}-{dtstart[4:6]}-{dtstart[6:8]}"
-        time_str = ""
-        if "T" in dtstart:
-            time_str = f"{dtstart[9:11]}:{dtstart[11:13]}"
-        out.setdefault(date_str, []).append(
-            {"title": summary or "(event)", "color": default_color,
-             "time": time_str, "done": False, "source": source})
-    return out
+    from integrations.ics_events import events_from_text
+    if "BEGIN:VCALENDAR" not in combined:
+        combined = "BEGIN:VCALENDAR\n" + combined + "\nEND:VCALENDAR\n"
+    # CalDAV escapes the data as XML text.
+    combined = (combined.replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", '"').replace("&#13;", "").replace("&amp;", "&"))
+    return events_from_text(combined, source, default_color)

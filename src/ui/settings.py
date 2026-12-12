@@ -3,10 +3,11 @@
 The preview on the right is the real calendar, drawn by the same code as the
 desktop widget, on top of your own wallpaper, at the place it sits on screen.
 """
+import datetime
 import os
 import sys
 
-from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, pyqtSignal
+from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, QTimer, pyqtSignal
 from PyQt6.QtGui import (QColor, QPainter, QPainterPath, QPixmap, QRegion,
                          QLinearGradient, QRadialGradient, QPen, QFont)
 from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout,
@@ -29,8 +30,8 @@ from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for)
 from version import __version__
 
-CAL_TYPES = [("Google Calendar", "google"),
-             ("iCal / Outlook / Apple iCloud (.ics URL or file)", "ics")]
+CAL_TYPES = [("iCal link or file (Google, Outlook, iCloud, .ics)", "ics"),
+             ("Google Calendar (signed in)", "google")]
 
 LAYOUT_NAMES = {"corner": "Corner widget", "fullwall": "Full wallpaper",
                 "tray": "Tray only"}
@@ -122,13 +123,23 @@ class CalendarPreview(QWidget):
     you see here is what appears on the desktop.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, live=None):
         super().__init__(parent)
         self.cfg = {}
+        # The calendar running on the desktop, if any. Its live state (the
+        # clock, sync status, where it was dragged, the colours it read from
+        # the screen) is copied so the preview shows exactly the same thing.
+        self.live = live
         self._ov = Overlay(desktop_mode=False, preview=True)
         self._desk = None
         self._desk_key = None
+        self._pal = None
+        self._pal_key = None
         self.setMinimumSize(300, 360)
+        # Tick with the real clock, so the preview never shows a stale time.
+        self._clock = QTimer(self)
+        self._clock.timeout.connect(self.update)
+        self._clock.start(15000)
 
     def set_config(self, cfg):
         self.cfg = dict(cfg)
@@ -189,6 +200,20 @@ class CalendarPreview(QWidget):
         self._desk, self._desk_key = pm, key
         return pm
 
+    def _live_matches(self):
+        """True when the desktop calendar has the layout and view shown here."""
+        ov = self.live
+        if ov is None:
+            return False
+        try:
+            return (ov.layout_mode == self.cfg.get("layout", "corner")
+                    and ov.cfg.get("view", "month") == self.cfg.get("view", "month")
+                    and int(ov.cfg.get("screen_index", 0) or 0)
+                    == int(self.cfg.get("screen_index", 0) or 0))
+        except RuntimeError:
+            self.live = None
+            return False
+
     def _widget_rect(self, geo, avail):
         """Where the calendar sits on the screen, like Overlay._apply_layout."""
         layout = self.cfg.get("layout", "corner")
@@ -196,6 +221,11 @@ class CalendarPreview(QWidget):
             return QRect(0, 0, geo.width(), geo.height())
         w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)
         pos = self.cfg.get("window_pos")
+        if (layout == "corner" and pos and self._live_matches()
+                and self.live.isVisible()):
+            # It may have been dragged since the settings were loaded.
+            g = self.live.frameGeometry()
+            pos = [g.x(), g.y()]
         if layout == "corner" and isinstance(pos, (list, tuple)) and len(pos) == 2:
             x, y = int(pos[0]) - geo.x(), int(pos[1]) - geo.y()
         else:
@@ -204,18 +234,29 @@ class CalendarPreview(QWidget):
         y = max(0, min(y, geo.height() - h))
         return QRect(x, y, w, h)
 
-    def _palette(self, desk, rect):
-        from ui.wallpaper import palette_from_colors
-        img = desk.toImage()
-        colors = []
-        for j in range(9):
-            for i in range(11):
-                x = int(rect.x() + (i + 0.5) * rect.width() / 11)
-                y = int(rect.y() + (j + 0.5) * rect.height() / 9)
-                if 0 <= x < img.width() and 0 <= y < img.height():
-                    c = img.pixelColor(x, y)
-                    colors.append((c.red(), c.green(), c.blue()))
-        return palette_from_colors(colors)
+    def _palette(self, screen, geo, rect):
+        """The colours the desktop calendar picks at this spot.
+
+        Uses the same reading as the desktop widget (wallpaper.analyze), not
+        the stand-in picture drawn when no wallpaper file can be read, so both
+        land on the same colours. When the desktop calendar sits right here,
+        its own live reading wins.
+        """
+        glob = QRect(rect).translated(geo.topLeft())
+        if self._live_matches():
+            live = self.live.cfg
+            if self.live.frameGeometry() == glob and live.get("_auto_ink"):
+                return {"dark": live.get("_auto_dark"), "ink": live.get("_auto_ink"),
+                        "accent": live.get("_auto_accent"), "tint": live.get("_auto_tint")}
+        key = (glob.x(), glob.y(), glob.width(), glob.height(), self._desk_key)
+        if self._pal_key != key:
+            try:
+                from ui.wallpaper import analyze
+                self._pal = analyze(glob, screen)
+            except Exception:
+                self._pal = None
+            self._pal_key = key
+        return self._pal
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -256,7 +297,7 @@ class CalendarPreview(QWidget):
         p.drawPixmap(area, desk, src)
 
         cfg = dict(self.cfg)
-        pal = self._palette(desk, rect)
+        pal = self._palette(screen, geo, rect)
         if pal:
             cfg.update({"_auto_dark": pal["dark"], "_auto_ink": pal["ink"],
                         "_auto_accent": pal["accent"], "_auto_tint": pal["tint"]})
@@ -264,6 +305,13 @@ class CalendarPreview(QWidget):
         ov.cfg = cfg
         ov.layout_mode = "fullwall" if layout == "fullwall" else "corner"
         ov._clock_offset = ov._clock_offset_for(ov.layout_mode, cfg.get("view", "month"))
+        ov.now = datetime.datetime.now()
+        ov.sync_status = ""
+        if self._live_matches():
+            ov.sync_status = self.live.sync_status or ""
+            # Same saved clock spots: use where the clock is right now.
+            if self.live.cfg.get("clock_positions") == cfg.get("clock_positions"):
+                ov._clock_offset = list(self.live._clock_offset)
         ov.resize(rect.width(), rect.height())
         ov._tasks = None
         ov.go_to_today()
@@ -350,9 +398,115 @@ PAGES = (
 )
 
 
-class SettingsWindow(QDialog):
-    def __init__(self, cfg=None, on_apply=None, on_sync=None, parent=None):
+GOOGLE_ICAL_PREFIX = "https://calendar.google.com/calendar/ical/"
+GOOGLE_SETTINGS_URL = "https://calendar.google.com/calendar/r/settings"
+
+
+class GoogleLinkDialog(QDialog):
+    """Add a Google calendar by its secret iCal address, step by step."""
+
+    def __init__(self, parent=None):
         super().__init__(parent)
+        self.setWindowTitle("Add Google Calendar")
+        self.setMinimumWidth(560)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 20, 22, 18)
+        v.setSpacing(12)
+        head = QLabel("ADD GOOGLE CALENDAR")
+        head.setObjectName("DayTitle")
+        v.addWidget(head)
+        steps = QLabel(
+            "<ol style='margin-left:-20px'>"
+            "<li>Press <b>Open Google Calendar settings</b> below.</li>"
+            "<li>On the left, under <b>Settings for my calendars</b>, click the "
+            "calendar you want.</li>"
+            "<li>Scroll to <b>Integrate calendar</b> and copy the "
+            "<b>Secret address in iCal format</b>.</li></ol>"
+            "Paste it here. Repeat for each calendar you want on the desktop.")
+        steps.setWordWrap(True)
+        steps.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(steps)
+        opener = QPushButton("Open Google Calendar settings")
+        opener.clicked.connect(self._open)
+        row = QHBoxLayout()
+        row.addWidget(opener)
+        row.addStretch(1)
+        v.addLayout(row)
+        form = QFormLayout()
+        self.ed_link = QLineEdit()
+        self.ed_link.setPlaceholderText(GOOGLE_ICAL_PREFIX + "…/basic.ics")
+        self.ed_link.textChanged.connect(self._check)
+        self.ed_name = QLineEdit()
+        self.ed_name.setPlaceholderText("Name, for example Personal")
+        form.addRow("Secret address", self.ed_link)
+        form.addRow("Name", self.ed_name)
+        v.addLayout(form)
+        self.msg = QLabel("")
+        self.msg.setObjectName("Hint")
+        self.msg.setWordWrap(True)
+        v.addWidget(self.msg)
+        note = QLabel("Keep this address private: anyone with it can see the "
+                      "calendar. It stays on this computer.")
+        note.setObjectName("Hint")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        self.btn_add = QPushButton("Add calendar")
+        self.btn_add.setObjectName("Primary")
+        self.btn_add.setEnabled(False)
+        self.btn_add.clicked.connect(self.accept)
+        btns.addWidget(cancel)
+        btns.addWidget(self.btn_add)
+        v.addLayout(btns)
+
+    def _open(self):
+        from ui.overlay import open_link
+        open_link(GOOGLE_SETTINGS_URL)
+
+    @staticmethod
+    def clean(text):
+        url = (text or "").strip().strip('"').strip()
+        if url.lower().startswith("webcal://"):
+            url = "https://" + url[9:]
+        return url
+
+    def _check(self):
+        url = self.clean(self.ed_link.text())
+        ok = url.startswith(GOOGLE_ICAL_PREFIX) and url.endswith(".ics")
+        if not url:
+            self.msg.setText("")
+        elif not ok:
+            self.msg.setText("That is not a Google iCal address. It starts with "
+                             + GOOGLE_ICAL_PREFIX + " and ends with .ics.")
+        elif "/public/" in url:
+            self.msg.setText("This is the public address: it only works if the "
+                             "calendar is public. The secret address is better.")
+        else:
+            self.msg.setText("Looks right.")
+        self.btn_add.setEnabled(ok)
+
+    def result_link(self):
+        url = self.clean(self.ed_link.text())
+        name = self.ed_name.text().strip()
+        if not name:
+            import urllib.parse
+            try:
+                cid = urllib.parse.unquote(url[len(GOOGLE_ICAL_PREFIX):].split("/")[0])
+                name = cid if "@" in cid else "Google Calendar"
+                if "group.calendar.google.com" in cid or "holiday" in cid:
+                    name = "Google Calendar"
+            except Exception:
+                name = "Google Calendar"
+        return url, name
+
+
+class SettingsWindow(QDialog):
+    def __init__(self, cfg=None, on_apply=None, on_sync=None, parent=None, live=None):
+        super().__init__(parent)
+        self.live = live
         self.cfg = dict(cfg or load_config())
         self.on_apply = on_apply
         self.on_sync = on_sync
@@ -422,7 +576,7 @@ class SettingsWindow(QDialog):
         cap = QLabel("LIVE PREVIEW")
         cap.setObjectName("SectionTitle")
         pl.addWidget(cap)
-        self.preview = CalendarPreview()
+        self.preview = CalendarPreview(live=live)
         pl.addWidget(self.preview, 1)
         self.preview_caption = QLabel("")
         self.preview_caption.setObjectName("PreviewCaption")
@@ -603,6 +757,10 @@ class SettingsWindow(QDialog):
         self.cb_view.addItem("Month", "month")
         self.cb_view.addItem("Week", "week")
         place.form.addRow("View", self.cb_view)
+        self.cb_week_start = QComboBox()
+        self.cb_week_start.addItem("Monday", "monday")
+        self.cb_week_start.addItem("Sunday", "sunday")
+        place.form.addRow("Week starts on", self.cb_week_start)
         self.cb_screen = QComboBox()
         for i, s in enumerate(QApplication.screens()):
             self.cb_screen.addItem(
@@ -659,6 +817,18 @@ class SettingsWindow(QDialog):
         clock.form.addRow(row)
         v.addWidget(clock)
 
+        upcoming = _section("Coming up")
+        self.cb_next_up = QCheckBox("Show what is next today at the bottom of the calendar")
+        upcoming.form.addRow(self.cb_next_up)
+        self.spin_remind = QSpinBox()
+        self.spin_remind.setRange(0, 120)
+        self.spin_remind.setSuffix(" min before")
+        self.spin_remind.setSpecialValueText("Off")
+        upcoming.form.addRow("Remind me", self.spin_remind)
+        upcoming.form.addRow(_heading("Reminders appear as a small notice from the "
+                                      "tray icon. Click it to join an online meeting."))
+        v.addWidget(upcoming)
+
         months = _section("Moving around")
         months.form.addRow(_heading("Use the round arrows next to the month, or "
                                     "the arrow keys. Today, or the T key, jumps "
@@ -671,10 +841,24 @@ class SettingsWindow(QDialog):
         page, v = self._page()
         v.setSpacing(10)
 
+        # Google by its private iCal link: no sign-in, no "unverified app"
+        # warning from Google, works for any Google account.
+        glink = QHBoxLayout()
+        glink.setSpacing(12)
+        self.btn_google_link = QPushButton("Add Google Calendar...")
+        self.btn_google_link.setObjectName("Primary")
+        self.btn_google_link.clicked.connect(self._google_link)
+        lbl_glink = QLabel("Google Calendar: copy your calendar's secret iCal "
+                           "address and paste it in. No sign-in needed.")
+        lbl_glink.setObjectName("Hint")
+        lbl_glink.setWordWrap(True)
+        glink.addWidget(self.btn_google_link, 0)
+        glink.addWidget(lbl_glink, 1)
+        v.addLayout(glink)
+
         goog = QHBoxLayout()
         goog.setSpacing(12)
         self.btn_google = QPushButton("Sign in with Google...")
-        self.btn_google.setObjectName("Primary")
         self.btn_google.clicked.connect(self._google_login)
         self.lbl_google = QLabel("")
         self.lbl_google.setObjectName("Hint")
@@ -694,6 +878,17 @@ class SettingsWindow(QDialog):
         apple_row.addWidget(self.btn_apple, 0)
         apple_row.addWidget(lbl_apple, 1)
         v.addLayout(apple_row)
+
+        ms_row = QHBoxLayout()
+        ms_row.setSpacing(12)
+        self.btn_outlook = QPushButton("Sign in with Outlook...")
+        self.btn_outlook.clicked.connect(self._outlook_login)
+        self.lbl_outlook = QLabel("")
+        self.lbl_outlook.setObjectName("Hint")
+        self.lbl_outlook.setWordWrap(True)
+        ms_row.addWidget(self.btn_outlook, 0)
+        ms_row.addWidget(self.lbl_outlook, 1)
+        v.addLayout(ms_row)
 
         self.lst_cal = QListWidget()
         self.lst_cal.setMinimumHeight(140)
@@ -882,6 +1077,8 @@ class SettingsWindow(QDialog):
             c = self.cfg
             self.cb_show_clock.setChecked(bool(c.get("show_clock", True)))
             self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
+            self.cb_next_up.setChecked(bool(c.get("show_next_up", True)))
+            self.spin_remind.setValue(int(c.get("remind_minutes", 5) or 0))
             self.cb_clock_drag.setChecked(bool(c.get("clock_draggable", True)))
             self.spin_interval.setValue(int(c.get("sync_interval_minutes", 5)))
             self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
@@ -892,6 +1089,8 @@ class SettingsWindow(QDialog):
             self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
             self.cb_icons_on_top.setChecked(bool(c.get("keep_icons_on_top", False)))
             self.cb_view.setCurrentIndex(max(0, self.cb_view.findData(c.get("view", "month"))))
+            self.cb_week_start.setCurrentIndex(
+                max(0, self.cb_week_start.findData(c.get("week_start", "monday"))))
             if self.cb_startup.isEnabled():
                 self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
             self.cb_dark_mode.setChecked(bool(c.get("dark_mode", False)))
@@ -954,6 +1153,116 @@ class SettingsWindow(QDialog):
             self.lst_cal.addItem(item)
         self.lst_cal.blockSignals(False)
         self._google_state()
+        self._outlook_state()
+
+    def _outlook_state(self):
+        try:
+            from integrations import outlook
+            if outlook.is_signed_in():
+                self.btn_outlook.setText("Outlook Calendars...")
+                self.lbl_outlook.setText("Outlook / Microsoft 365 is connected. "
+                                         "Press the button to add calendars again "
+                                         "or to sign out.")
+            else:
+                self.btn_outlook.setText("Sign In With Outlook...")
+                self.lbl_outlook.setText("Outlook, Hotmail or Microsoft 365: sign "
+                                         "in once in the browser and every "
+                                         "calendar on the account syncs.")
+        except Exception:
+            self.lbl_outlook.setText("")
+
+    def _outlook_login(self):
+        from integrations import outlook
+        if outlook.is_signed_in():
+            box = QMessageBox(self)
+            box.setWindowTitle("Outlook")
+            box.setText("Outlook is connected on this computer.")
+            add = box.addButton("Add calendars again", QMessageBox.ButtonRole.AcceptRole)
+            out = box.addButton("Sign out", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.exec()
+            if box.clickedButton() is out:
+                outlook.sign_out()
+                self.calendars = [c for c in self.calendars if c.get("type") != "outlook"]
+                self._reload_cals()
+                self._apply(quiet=True)
+                return
+            if box.clickedButton() is not add:
+                return
+        if not outlook.has_client():
+            cid, ok = QInputDialog.getText(
+                self, "Outlook Sign In",
+                "This copy of the app has no Microsoft app ID yet.\n"
+                "Paste the Application (client) ID from your app registration\n"
+                "in Microsoft Entra (see the README, \"Outlook sign-in\"):")
+            cid = (cid or "").strip()
+            if not ok or not cid:
+                return
+            self.cfg["ms_client_id"] = cid
+            try:
+                saved = load_config()
+                saved["ms_client_id"] = cid
+                save_config(saved)
+            except Exception:
+                pass
+        if not outlook.is_signed_in():
+            if not self._run_blocking("Outlook Sign In",
+                                      "Finish signing in to Microsoft in your browser.\n"
+                                      "This window closes by itself when you are done.",
+                                      outlook.sign_in):
+                return
+        try:
+            cals = outlook.list_calendars()
+        except Exception as e:
+            QMessageBox.warning(self, "Outlook", "Could not read your calendars: " + str(e))
+            return
+        for name, cid, colour in cals:
+            same = [c for c in self.calendars
+                    if c.get("type") == "outlook" and c.get("value") == cid]
+            if same:
+                same[0]["enabled"] = True
+            else:
+                self.calendars.append({"name": name, "type": "outlook", "value": cid,
+                                       "color": colour or "#2ec5d3", "enabled": True})
+        self._reload_cals()
+        self._apply(quiet=True)
+        if self.on_sync:
+            self.on_sync()
+
+    def _run_blocking(self, title, text, fn):
+        """Run fn in the background with a small waiting box. True on success."""
+        import threading
+        from PyQt6.QtWidgets import QProgressDialog
+        from PyQt6.QtCore import QEventLoop
+        state = {}
+
+        def work():
+            try:
+                fn()
+                state["ok"] = True
+            except Exception as e:
+                state["err"] = str(e)
+
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+        dlg = QProgressDialog(text, "Cancel", 0, 0, self)
+        dlg.setWindowTitle(title)
+        dlg.setMinimumDuration(0)
+        dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        dlg.show()
+        loop = QEventLoop()
+        timer = QTimer()
+        timer.timeout.connect(lambda: (not th.is_alive() or dlg.wasCanceled()) and loop.quit())
+        timer.start(200)
+        loop.exec()
+        timer.stop()
+        dlg.close()
+        if dlg.wasCanceled() and th.is_alive():
+            return False
+        if state.get("err"):
+            QMessageBox.warning(self, title, "Sign-in did not work: " + state["err"])
+            return False
+        return bool(state.get("ok"))
 
     def _google_state(self):
         """Text next to the Google button. No network call here."""
@@ -971,9 +1280,9 @@ class SettingsWindow(QDialog):
                                         "to sign out.")
             elif ga.uses_app_key():
                 self.btn_google.setText("Sign In With Google...")
-                self.lbl_google.setText("Not connected. Press the button, choose "
-                                        "your account in the browser and press "
-                                        "Allow. That is all.")
+                self.lbl_google.setText("Advanced: sign in instead of pasting a "
+                                        "link. Google shows an \"unverified app\" "
+                                        "warning; press Advanced, then continue.")
             else:
                 self.btn_google.setText("Finish Google Sign-In...")
                 self.lbl_google.setText("The key file is saved. Sign in once to "
@@ -993,6 +1302,23 @@ class SettingsWindow(QDialog):
                 same[0]["enabled"] = True
             else:
                 self.calendars.append(cal)
+        self._reload_cals()
+        self._apply(quiet=True)
+        if self.on_sync:
+            self.on_sync()
+
+    def _google_link(self):
+        dlg = GoogleLinkDialog(self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        url, name = dlg.result_link()
+        same = [c for c in self.calendars if c.get("value") == url]
+        if same:
+            same[0]["enabled"] = True
+        else:
+            self.calendars.append({"name": name, "type": "ics", "value": url,
+                                   "color": self.cfg.get("source_colors", {})
+                                   .get("google", "#5b8cff"), "enabled": True})
         self._reload_cals()
         self._apply(quiet=True)
         if self.on_sync:
@@ -1124,6 +1450,8 @@ class SettingsWindow(QDialog):
         c = dict(self.cfg)
         c["show_clock"] = self.cb_show_clock.isChecked()
         c["clock_24h"] = self.cb_clock_24h.isChecked()
+        c["show_next_up"] = self.cb_next_up.isChecked()
+        c["remind_minutes"] = int(self.spin_remind.value())
         c["clock_draggable"] = self.cb_clock_drag.isChecked()
         c["sync_interval_minutes"] = int(self.spin_interval.value())
         c["dedupe_sync"] = self.cb_dedupe.isChecked()
@@ -1134,6 +1462,7 @@ class SettingsWindow(QDialog):
         c["desktop_only"] = self.cb_desktop_only.isChecked()
         c["keep_icons_on_top"] = self.cb_icons_on_top.isChecked()
         c["view"] = self.cb_view.currentData() or "month"
+        c["week_start"] = self.cb_week_start.currentData() or "monday"
         c["start_with_windows"] = self.cb_startup.isChecked()
         c["dark_mode"] = self.cb_dark_mode.isChecked()
         c["font_family"] = self.cb_font.currentData() or "Limelight"

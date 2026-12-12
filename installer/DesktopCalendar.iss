@@ -10,10 +10,10 @@
 ;
 ; Built by .github/workflows/build.yml from the PyInstaller one-folder build
 ; in dist\DesktopCalendar. Build by hand with:
-;   iscc /DAppVersion=1.4.0 installer\DesktopCalendar.iss
+;   iscc /DAppVersion=1.5.0 installer\DesktopCalendar.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.4.0"
+  #define AppVersion "1.5.0"
 #endif
 #define AppName "Desktop Calendar"
 #define AppExe "DesktopCalendar.exe"

@@ -16,7 +16,7 @@ from config import (load as load_config, save as save_config,
                     calendar_source)
 from storage import (merge_external, prune_sources, tasks_for, add_task,
                      delete_task, update_task)
-from calendar_model import month_grid, MONTHS, today
+from calendar_model import first_weekday, month_grid, MONTHS, today
 from integrations.google_calendar import is_available as g_ok, fetch_events as g_fetch
 from integrations.ical import parse_ics
 from integrations.apple_calendar import fetch_events as apple_fetch
@@ -245,6 +245,18 @@ def _swatch_icon(color, size=14):
     return QIcon(pm)
 
 
+def open_link(url):
+    """Open a meeting link in the browser or its app."""
+    if not url:
+        return
+    try:
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl(url))
+    except Exception:
+        pass
+
+
 def _readable_ink(color):
     """Dark ink on a bright colour, white ink on a dark one."""
     return QColor("#0f1219") if _lum(color) > 150 else QColor("#ffffff")
@@ -385,6 +397,11 @@ class DayDetailDialog(QDialog):
         delb.clicked.connect(self._del)
         btns.addWidget(upd)
         btns.addWidget(delb)
+        # Online meetings from a synced calendar can be joined from here.
+        self.join = QPushButton("Join meeting")
+        self.join.setVisible(False)
+        self.join.clicked.connect(self._join)
+        btns.addWidget(self.join)
         btns.addStretch(1)
         # Every change is saved as it happens, so one button closes the window.
         close = QPushButton("Done")
@@ -413,6 +430,8 @@ class DayDetailDialog(QDialog):
             txt = t.get("title", "")
             if t.get("time"):
                 txt = f"{t['time']}   {txt}"
+                if t.get("end"):
+                    txt = f"{t['time']}–{t['end']}   {t.get('title', '')}"
             item = QListWidgetItem(txt)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if t.get("done")
@@ -466,6 +485,11 @@ class DayDetailDialog(QDialog):
                 self.color.addItem(_swatch_icon(t.get("color")), "", t.get("color"))
                 idx = self.color.count() - 1
             self.color.setCurrentIndex(idx)
+            self._link = t.get("link") or ""
+            self.join.setVisible(bool(self._link))
+
+    def _join(self):
+        open_link(getattr(self, "_link", ""))
 
     def _add(self):
         title = self.title.text().strip()
@@ -902,6 +926,13 @@ class Overlay(QWidget):
                         evs = g_fetch(calendar_id=value or "primary",
                                       source=src,
                                       default_color=cal.get("color"))
+                    elif ctype == "outlook":
+                        from integrations import outlook
+                        if not outlook.is_signed_in():
+                            errors.append(name + ": Outlook sign-in needed")
+                            continue
+                        evs = outlook.fetch_events(value, source=src,
+                                                   default_color=cal.get("color"))
                     elif ctype == "apple":
                         user = cal.get("apple_user") or ""
                         pwd = cal.get("apple_pass") or ""
@@ -910,7 +941,8 @@ class Overlay(QWidget):
                             continue
                         evs = apple_fetch(user, pwd, value, source=src,
                                           default_color=cal.get("color"))
-                    elif value and (os.path.exists(value) or value.startswith("http")):
+                    elif value and (os.path.exists(value)
+                                   or value.lower().startswith(("http", "webcal"))):
                         evs = parse_ics(value, source=src,
                                         default_color=cal.get("color"))
                     else:
@@ -970,7 +1002,7 @@ class Overlay(QWidget):
         return left, right
 
     def _weeks(self):
-        return month_grid(self.view_year, self.view_month)
+        return month_grid(self.view_year, self.view_month, first_weekday(self.cfg))
 
     def _grid(self):
         r = self._cal_rect()
@@ -1143,12 +1175,16 @@ class Overlay(QWidget):
         cfg = self.cfg
         accent = _accent(cfg)
         p.setFont(_font(cfg, 8.5 if _is_display(cfg) else 8, QFont.Weight.DemiBold, 1.4))
-        for i, dn in enumerate(("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")):
+        names = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+        first = first_weekday(cfg)
+        for i in range(7):
+            wd = (first + i) % 7
+            dn = names[wd]
             cell = QRectF(x0 + i * cw, y, cw, 16)
             if i == today_col:
                 p.setPen(accent)
             else:
-                p.setPen(_ink(cfg, 110 if i >= 5 else 150))
+                p.setPen(_ink(cfg, 110 if wd >= 5 else 150))
             p.drawText(cell, Qt.AlignmentFlag.AlignCenter, dn)
 
     def _draw_task_pill(self, p, rect, t, accent, dark, font, fm, label):
@@ -1191,7 +1227,7 @@ class Overlay(QWidget):
 
         x0, y0, cw, ch = self._grid()
         self._draw_weekdays(p, x0, y0 - 24, cw,
-                            ty_today.weekday() if at_today else None)
+                            self._col_of(ty_today) if at_today else None)
 
         weeks = self._weeks()
         ribbon_font = _body(cfg, 8 if not full else 9, QFont.Weight.Medium)
@@ -1218,7 +1254,7 @@ class Overlay(QWidget):
                         p.setBrush(_alpha(accent, 0.20))
                     else:
                         p.setPen(QPen(_alpha(accent, 0.62 if hover else 0.30), 1))
-                        p.setBrush(_ink(cfg, 22 if hover else (7 if di >= 5 else 11)))
+                        p.setBrush(_ink(cfg, 22 if hover else (7 if d.weekday() >= 5 else 11)))
                     p.drawRoundedRect(inner, radius, radius)
 
                 # day number; today sits in a solid accent dot
@@ -1239,7 +1275,7 @@ class Overlay(QWidget):
                 else:
                     if not in_month:
                         p.setPen(_ink(cfg, 55))
-                    elif di >= 5:
+                    elif d.weekday() >= 5:
                         p.setPen(_ink(cfg, 165))
                     else:
                         p.setPen(_ink(cfg, 235))
@@ -1295,16 +1331,86 @@ class Overlay(QWidget):
             p.drawEllipse(QPointF(pad + 3, y - fm.ascent() / 2 + 1), 2.6, 2.6)
             p.setPen(_ink(cfg, 140))
             p.drawText(QPointF(pad + 11, y), self.sync_status)
+        self._next_rect = None
         if self.edit_mode and self._full():
             text = "EDIT MODE"
             p.setPen(_accent(cfg))
             p.drawText(QPointF(self.width() - pad - fm.horizontalAdvance(text), y), text)
+        elif cfg.get("show_next_up", True):
+            self._draw_next_up(p, pad, y)
+
+    def next_up(self, now=None):
+        """The next timed task still to come today: (date, task) or None.
+
+        A task that started less than 10 minutes ago still counts, so a
+        meeting that just began can be joined from here.
+        """
+        now = now or datetime.datetime.now()
+        best = None
+        for t in self._tasks_on(now.date()):
+            tm = (t.get("time") or "").strip()
+            if t.get("done") or len(tm) < 4 or ":" not in tm:
+                continue
+            try:
+                hh, mm = (int(x) for x in tm.split(":")[:2])
+            except ValueError:
+                continue
+            at = now.replace(hour=hh % 24, minute=mm % 60, second=0, microsecond=0)
+            if (now - at).total_seconds() > 600:
+                continue
+            if best is None or at < best[0]:
+                best = (at, t)
+        return best
+
+    def _draw_next_up(self, p, pad, y):
+        """Bottom right: what comes next today, with a Join link for meetings."""
+        cfg = self.cfg
+        nxt = self.next_up(self.now)
+        if nxt is None:
+            return
+        at, t = nxt
+        mins = int((at - self.now.replace(second=0, microsecond=0)).total_seconds() // 60)
+        if mins <= 0:
+            when = "NOW"
+        elif mins < 60:
+            when = f"IN {mins} MIN"
+        else:
+            when = t.get("time", "")
+        f = _body(cfg, 8, QFont.Weight.DemiBold, 0.4)
+        fm = QFontMetricsF(f)
+        join = "JOIN" if t.get("link") else ""
+        title = (t.get("title") or "").strip()
+        room = self.width() - 2 * pad - 140 - (fm.horizontalAdvance(join) + 18 if join else 0)
+        title = fm.elidedText(title, Qt.TextElideMode.ElideRight, max(40, room * 0.6))
+        label = f"NEXT · {when}  "
+        x = self.width() - pad - fm.horizontalAdvance(label + title)
+        if join:
+            x -= fm.horizontalAdvance(join) + 18
+        p.setFont(f)
+        accent = _accent(cfg)
+        p.setPen(accent)
+        p.drawText(QPointF(x, y), label)
+        p.setPen(_ink(cfg, 190))
+        p.drawText(QPointF(x + fm.horizontalAdvance(label), y), title)
+        if join:
+            jw = fm.horizontalAdvance(join) + 12
+            r = QRectF(self.width() - pad - jw, y - fm.ascent() - 3, jw, fm.height() + 5)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(accent)
+            p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+            p.setPen(_readable_ink(accent))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, join)
+            self._next_rect = (r, t.get("link"))
 
     # ---- week view ----
     def _week_days(self):
-        """The seven days of the shown week, Monday first."""
-        start = self.week_anchor - datetime.timedelta(days=self.week_anchor.weekday())
+        """The seven days of the shown week, from the chosen first day."""
+        start = self.week_anchor - datetime.timedelta(days=self._col_of(self.week_anchor))
         return [start + datetime.timedelta(days=i) for i in range(7)]
+
+    def _col_of(self, d):
+        """Column of a date: 0 is the first day of the week."""
+        return (d.weekday() - first_weekday(self.cfg)) % 7
 
     def _week_grid(self):
         r = self._cal_rect()
@@ -1330,7 +1436,7 @@ class Overlay(QWidget):
 
         x0, y0, cw, ch = self._week_grid()
         self._draw_weekdays(p, x0, y0 - 24, cw,
-                            ty.weekday() if at_today else None)
+                            self._col_of(ty) if at_today else None)
 
         ribbon = _body(cfg, 9, QFont.Weight.Medium)
         fm_r = QFontMetricsF(ribbon)
@@ -1422,6 +1528,9 @@ class Overlay(QWidget):
     def _button_at(self, pos):
         today_r, left, right = self._nav_rects()
         pt = QPointF(pos)
+        nr = getattr(self, "_next_rect", None)
+        if nr and nr[0].adjusted(-4, -4, 4, 4).contains(pt):
+            return "join"
         if left.contains(pt):
             return "left"
         if right.contains(pt):
@@ -1452,6 +1561,9 @@ class Overlay(QWidget):
             return
         if button == "today":
             self.go_to_today()
+            return
+        if button == "join":
+            open_link(self._next_rect[1])
             return
         if self.cfg.get("clock_draggable", True) and self.cfg.get("show_clock", True):
             cx, cy = self._clock_offset

@@ -83,6 +83,12 @@ class TrayController(QObject):
         self._day_timer.timeout.connect(self._refresh_icon)
         self._day_timer.start(60 * 1000)
 
+        # Reminders before timed events, and the "Next" line in the tooltip.
+        self._reminded = set()
+        self._remind_timer = QTimer(self)
+        self._remind_timer.timeout.connect(self._check_reminders)
+        self._remind_timer.start(30 * 1000)
+
         overlay.status_callback = lambda text: self._tooltip(text)
         overlay.edit_mode_callback = lambda on: (self.sync_menu(), self._tooltip())
         overlay.layout_callback = lambda mode: self.sync_menu()
@@ -108,7 +114,46 @@ class TrayController(QObject):
             lines.append(status)
         if self.ov.edit_mode:
             lines.append("Edit mode on")
+        nxt = self._next_up()
+        if nxt is not None:
+            lines.append("Next: {} {}".format(nxt[1].get("time", ""),
+                                              (nxt[1].get("title") or "")[:48]))
         self.tray.setToolTip("\n".join(lines))
+
+    def _next_up(self):
+        try:
+            self.ov._tasks = None
+            return self.ov.next_up()
+        except Exception:
+            return None
+
+    def _check_reminders(self):
+        """A tray notice a few minutes before each timed event today."""
+        self._tooltip()
+        minutes = int(self.ov.cfg.get("remind_minutes", 5) or 0)
+        if minutes <= 0:
+            return
+        nxt = self._next_up()
+        if nxt is None:
+            return
+        at, t = nxt
+        now = datetime.datetime.now()
+        left = (at - now).total_seconds()
+        if left > minutes * 60 or left < -60:
+            return
+        key = (at.isoformat(), t.get("title", ""))
+        if key in self._reminded:
+            return
+        self._reminded.add(key)
+        mins = max(0, int(round(left / 60)))
+        when = "Starting now" if mins == 0 else "In {} min, at {}".format(mins, t.get("time", ""))
+        link = t.get("link")
+        if link:
+            from ui.overlay import open_link
+            self.notify(t.get("title") or "Coming up", when + ". Click to join.",
+                        lambda: open_link(link))
+        else:
+            self.notify(t.get("title") or "Coming up", when + ".")
 
     def notify(self, title, text, on_click=None):
         """A small tray notice instead of a box in the middle of the screen."""

@@ -180,7 +180,16 @@ are removed on the next sync. `Remove duplicates now` cleans the current store.
 - `Esc` leaves edit mode / hides the tray overlay / closes.
 - Tray -> `Move to next screen` moves the widget to another monitor.
 
-## Sign in to Google Calendar
+## Add Google Calendar with its link (recommended)
+
+Settings > Calendars > **Add Google Calendar**. The button opens Google
+Calendar's settings. Click the calendar under *Settings for my calendars*,
+scroll to *Integrate calendar*, copy the **Secret address in iCal format**
+(`https://calendar.google.com/calendar/ical/.../basic.ics`) and paste it in.
+No sign-in and no "unverified app" screen. Repeat for each calendar. Keep the
+address private: anyone with it can read that calendar.
+
+## Sign in to Google Calendar (advanced)
 
 No calendar file to download and no setting up. Open `Settings... > Calendars`
 and press `Sign in with Google...`:
@@ -189,7 +198,7 @@ and press `Sign in with Google...`:
 2. Press `Allow`. The window says that the app reads your events and cannot
    change them.
 3. Come back to the app. It adds all your calendars by itself. They sync
-   every 15 minutes from now on. To add or remove a calendar later, open the
+   every 5 minutes from now on. To add or remove a calendar later, open the
    same window again.
 
 The sign-in is saved at `~/.desktop_calendar_token.json`, so you do it once.
@@ -233,7 +242,29 @@ Two things to know:
   sign-in stays. The 100 user cap and the warning screen go away only after
   Google verifies the app.
 
-## Make a release
+## Outlook sign-in
+
+Settings > Calendars > **Sign in with Outlook** connects an Outlook.com,
+Hotmail or Microsoft 365 account through Microsoft Graph. Every calendar on
+the account is added; repeating meetings, local times and Teams join links
+come through. The token is kept in `~/.desktop_calendar_ms_token.json`.
+
+### For the owner: get the Microsoft app ID (once, free)
+
+1. Go to https://entra.microsoft.com and sign in with any Microsoft account.
+2. **App registrations** > **New registration**.
+   - Name: `Desktop Calendar`
+   - Supported account types: **Accounts in any organizational directory and
+     personal Microsoft accounts**
+   - Redirect URI: platform **Public client/native (mobile & desktop)**,
+     value `http://localhost`
+3. Press **Register** and copy the **Application (client) ID**.
+4. Under **API permissions**, check that `User.Read` is there and add
+   **Microsoft Graph > Delegated > Calendars.Read**. No secret is needed.
+5. Put the ID in `CLIENT_ID` in `src/integrations/outlook.py` so every copy of
+   the app can sign in. Until then, the app asks for the ID the first time
+   someone presses the button (or set `CAL_MS_CLIENT_ID`).
+
 
 1. Change the version in `src/version.py`, for example to `1.1.0`.
 2. Commit and push the change.

@@ -3,6 +3,33 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.5.0
+
+- Add Google Calendar without signing in: Settings > Calendars > "Add Google
+  Calendar" opens Google Calendar's settings, shows three short steps and
+  takes the calendar's secret iCal address. No "unverified app" screen.
+  Signing in with Google is still there as the advanced option.
+- Outlook sign-in: Settings > Calendars > Sign in with Outlook connects an
+  Outlook.com, Hotmail or Microsoft 365 account (Microsoft Graph, browser
+  sign-in, read-only). Every calendar on the account syncs, with repeats,
+  local times and Teams join links.
+- "Next" line: the bottom of the calendar shows what comes next today
+  ("NEXT · IN 12 MIN Design review"), with a JOIN button when the event has a
+  Teams, Zoom, Meet or Webex link. The tray tooltip shows it too.
+- Reminders: a small tray notice a few minutes before each timed event
+  (5 minutes by default, set in Settings > Clock, or Off). Click it to join.
+- Week start: choose Sunday or Monday in Settings > Placement.
+- Outlook, iCloud and other .ics calendars: repeating events now show on
+  every day they happen (before, only the first one did), times in UTC or
+  another time zone are shown in your local time, long titles and commas
+  read correctly, and webcal:// links work. Same for the Apple iCloud
+  sign-in.
+- The day window shows end times and a Join meeting button for online
+  meetings.
+- Settings preview now matches the desktop calendar exactly: it uses the
+  same wallpaper colour reading, the live clock, the sync status, and where
+  you last dragged the widget and the clock.
+
 ## 1.4.0
 
 - New look: a glass panel behind the calendar, rounded day tiles, a round

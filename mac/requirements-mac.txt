@@ -4,3 +4,6 @@ pyobjc>=10.0
 google-api-python-client>=2.100
 google-auth-oauthlib>=1.1
 google-auth-httplib2>=0.2
+icalendar>=6.0
+recurring-ical-events>=3.0
+tzdata>=2024.1

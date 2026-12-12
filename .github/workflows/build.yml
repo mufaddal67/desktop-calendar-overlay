@@ -25,10 +25,10 @@ jobs:
       - name: Build the installed app (one folder)
         # One folder starts faster and uses less disk than one file: nothing
         # is unpacked to a temp folder on every launch.
-        run: python -m PyInstaller --noconfirm --windowed --onedir --name "DesktopCalendar" --paths src --hidden-import version --collect-all certifi --icon assets/icon.ico --add-data "assets;assets" src/main.py
+        run: python -m PyInstaller --noconfirm --windowed --onedir --name "DesktopCalendar" --paths src --hidden-import version --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
       - name: Build the portable exe (one file)
         # Kept so versions before 1.4 can still update themselves.
-        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --collect-all certifi --icon assets/icon.ico --add-data "assets;assets" src/main.py
+        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -88,7 +88,7 @@ jobs:
             ICON_ARG=""
           fi
           python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" \
-            --paths src --hidden-import version --collect-all certifi \
+            --paths src --hidden-import version --collect-all certifi --collect-all tzdata \
             $ICON_ARG --add-data "assets:assets" mac/main.py
       - name: Zip app
         run: cd dist && zip -r DesktopCalendar-macOS.zip "Desktop Calendar.app"
