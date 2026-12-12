@@ -926,6 +926,13 @@ class Overlay(QWidget):
                         evs = g_fetch(calendar_id=value or "primary",
                                       source=src,
                                       default_color=cal.get("color"))
+                    elif ctype == "outlook":
+                        from integrations import outlook
+                        if not outlook.is_signed_in():
+                            errors.append(name + ": Outlook sign-in needed")
+                            continue
+                        evs = outlook.fetch_events(value, source=src,
+                                                   default_color=cal.get("color"))
                     elif ctype == "apple":
                         user = cal.get("apple_user") or ""
                         pwd = cal.get("apple_pass") or ""

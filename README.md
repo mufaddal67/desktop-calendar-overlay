@@ -233,7 +233,29 @@ Two things to know:
   sign-in stays. The 100 user cap and the warning screen go away only after
   Google verifies the app.
 
-## Make a release
+## Outlook sign-in
+
+Settings > Calendars > **Sign in with Outlook** connects an Outlook.com,
+Hotmail or Microsoft 365 account through Microsoft Graph. Every calendar on
+the account is added; repeating meetings, local times and Teams join links
+come through. The token is kept in `~/.desktop_calendar_ms_token.json`.
+
+### For the owner: get the Microsoft app ID (once, free)
+
+1. Go to https://entra.microsoft.com and sign in with any Microsoft account.
+2. **App registrations** > **New registration**.
+   - Name: `Desktop Calendar`
+   - Supported account types: **Accounts in any organizational directory and
+     personal Microsoft accounts**
+   - Redirect URI: platform **Public client/native (mobile & desktop)**,
+     value `http://localhost`
+3. Press **Register** and copy the **Application (client) ID**.
+4. Under **API permissions**, check that `User.Read` is there and add
+   **Microsoft Graph > Delegated > Calendars.Read**. No secret is needed.
+5. Put the ID in `CLIENT_ID` in `src/integrations/outlook.py` so every copy of
+   the app can sign in. Until then, the app asks for the ID the first time
+   someone presses the button (or set `CAL_MS_CLIENT_ID`).
+
 
 1. Change the version in `src/version.py`, for example to `1.1.0`.
 2. Commit and push the change.

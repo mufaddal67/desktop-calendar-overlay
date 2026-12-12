@@ -760,6 +760,17 @@ class SettingsWindow(QDialog):
         apple_row.addWidget(lbl_apple, 1)
         v.addLayout(apple_row)
 
+        ms_row = QHBoxLayout()
+        ms_row.setSpacing(12)
+        self.btn_outlook = QPushButton("Sign in with Outlook...")
+        self.btn_outlook.clicked.connect(self._outlook_login)
+        self.lbl_outlook = QLabel("")
+        self.lbl_outlook.setObjectName("Hint")
+        self.lbl_outlook.setWordWrap(True)
+        ms_row.addWidget(self.btn_outlook, 0)
+        ms_row.addWidget(self.lbl_outlook, 1)
+        v.addLayout(ms_row)
+
         self.lst_cal = QListWidget()
         self.lst_cal.setMinimumHeight(140)
         self.lst_cal.itemChanged.connect(self._cal_checked)
@@ -1023,6 +1034,116 @@ class SettingsWindow(QDialog):
             self.lst_cal.addItem(item)
         self.lst_cal.blockSignals(False)
         self._google_state()
+        self._outlook_state()
+
+    def _outlook_state(self):
+        try:
+            from integrations import outlook
+            if outlook.is_signed_in():
+                self.btn_outlook.setText("Outlook Calendars...")
+                self.lbl_outlook.setText("Outlook / Microsoft 365 is connected. "
+                                         "Press the button to add calendars again "
+                                         "or to sign out.")
+            else:
+                self.btn_outlook.setText("Sign In With Outlook...")
+                self.lbl_outlook.setText("Outlook, Hotmail or Microsoft 365: sign "
+                                         "in once in the browser and every "
+                                         "calendar on the account syncs.")
+        except Exception:
+            self.lbl_outlook.setText("")
+
+    def _outlook_login(self):
+        from integrations import outlook
+        if outlook.is_signed_in():
+            box = QMessageBox(self)
+            box.setWindowTitle("Outlook")
+            box.setText("Outlook is connected on this computer.")
+            add = box.addButton("Add calendars again", QMessageBox.ButtonRole.AcceptRole)
+            out = box.addButton("Sign out", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.exec()
+            if box.clickedButton() is out:
+                outlook.sign_out()
+                self.calendars = [c for c in self.calendars if c.get("type") != "outlook"]
+                self._reload_cals()
+                self._apply(quiet=True)
+                return
+            if box.clickedButton() is not add:
+                return
+        if not outlook.has_client():
+            cid, ok = QInputDialog.getText(
+                self, "Outlook Sign In",
+                "This copy of the app has no Microsoft app ID yet.\n"
+                "Paste the Application (client) ID from your app registration\n"
+                "in Microsoft Entra (see the README, \"Outlook sign-in\"):")
+            cid = (cid or "").strip()
+            if not ok or not cid:
+                return
+            self.cfg["ms_client_id"] = cid
+            try:
+                saved = load_config()
+                saved["ms_client_id"] = cid
+                save_config(saved)
+            except Exception:
+                pass
+        if not outlook.is_signed_in():
+            if not self._run_blocking("Outlook Sign In",
+                                      "Finish signing in to Microsoft in your browser.\n"
+                                      "This window closes by itself when you are done.",
+                                      outlook.sign_in):
+                return
+        try:
+            cals = outlook.list_calendars()
+        except Exception as e:
+            QMessageBox.warning(self, "Outlook", "Could not read your calendars: " + str(e))
+            return
+        for name, cid, colour in cals:
+            same = [c for c in self.calendars
+                    if c.get("type") == "outlook" and c.get("value") == cid]
+            if same:
+                same[0]["enabled"] = True
+            else:
+                self.calendars.append({"name": name, "type": "outlook", "value": cid,
+                                       "color": colour or "#2ec5d3", "enabled": True})
+        self._reload_cals()
+        self._apply(quiet=True)
+        if self.on_sync:
+            self.on_sync()
+
+    def _run_blocking(self, title, text, fn):
+        """Run fn in the background with a small waiting box. True on success."""
+        import threading
+        from PyQt6.QtWidgets import QProgressDialog
+        from PyQt6.QtCore import QEventLoop
+        state = {}
+
+        def work():
+            try:
+                fn()
+                state["ok"] = True
+            except Exception as e:
+                state["err"] = str(e)
+
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+        dlg = QProgressDialog(text, "Cancel", 0, 0, self)
+        dlg.setWindowTitle(title)
+        dlg.setMinimumDuration(0)
+        dlg.setWindowModality(Qt.WindowModality.WindowModal)
+        dlg.show()
+        loop = QEventLoop()
+        timer = QTimer()
+        timer.timeout.connect(lambda: (not th.is_alive() or dlg.wasCanceled()) and loop.quit())
+        timer.start(200)
+        loop.exec()
+        timer.stop()
+        dlg.close()
+        if dlg.wasCanceled() and th.is_alive():
+            return False
+        if state.get("err"):
+            QMessageBox.warning(self, title, "Sign-in did not work: " + state["err"])
+            return False
+        return bool(state.get("ok"))
 
     def _google_state(self):
         """Text next to the Google button. No network call here."""

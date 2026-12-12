@@ -5,6 +5,10 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.0
 
+- Outlook sign-in: Settings > Calendars > Sign in with Outlook connects an
+  Outlook.com, Hotmail or Microsoft 365 account (Microsoft Graph, browser
+  sign-in, read-only). Every calendar on the account syncs, with repeats,
+  local times and Teams join links.
 - "Next" line: the bottom of the calendar shows what comes next today
   ("NEXT · IN 12 MIN Design review"), with a JOIN button when the event has a
   Teams, Zoom, Meet or Webex link. The tray tooltip shows it too.

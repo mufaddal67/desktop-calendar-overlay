@@ -2,6 +2,7 @@
 
 NOTES = {
     "1.5.0": [
+        "Sign in with Outlook or Microsoft 365 in Settings > Calendars.",
         "A 'Next' line shows what is coming up today, with a Join button "
         "for online meetings.",
         "Reminders a few minutes before each event (Settings > Clock).",
