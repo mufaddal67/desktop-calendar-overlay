@@ -563,6 +563,34 @@ class DayDetailDialog(QDialog):
             self._refresh()
 
 
+# Minutes before a meeting that its Join button appears.
+JOIN_EARLY_MIN = 10
+
+
+def _at(day, hhmm):
+    """datetime for "HH:MM" on a day, or None."""
+    tm = (hhmm or "").strip()
+    if len(tm) < 4 or ":" not in tm:
+        return None
+    try:
+        hh, mm = (int(x) for x in tm.split(":")[:2])
+    except ValueError:
+        return None
+    if not (0 <= hh < 24 and 0 <= mm < 60):
+        return None
+    return datetime.datetime.combine(day, datetime.time(hh, mm))
+
+
+def time_label(hhmm, cfg):
+    """A task time the way the clock shows time (24-hour or 12-hour)."""
+    at = _at(datetime.date.today(), hhmm)
+    if at is None:
+        return (hhmm or "").strip()
+    if cfg.get("clock_24h", True):
+        return at.strftime("%H:%M")
+    return at.strftime("%I:%M %p").lstrip("0").replace("AM", "am").replace("PM", "pm")
+
+
 class Overlay(QWidget):
     """The calendar on the desktop.
 
@@ -1074,12 +1102,17 @@ class Overlay(QWidget):
 
         def worker():
             errors = []
-            active = set()
+            # Drop events of removed or turned-off calendars first. Otherwise
+            # an event that is in two calendars can be deduped against the
+            # copy that is about to be pruned, and vanish until the next sync.
+            try:
+                prune_sources({calendar_source(c) for c in calendars})
+            except Exception:
+                pass
             for cal in calendars:
                 ctype = (cal.get("type") or "ics").lower()
                 value = (cal.get("value") or "").strip()
                 src = calendar_source(cal)
-                active.add(src)
                 name = cal.get("name") or value or ctype
                 try:
                     if ctype == "google":
@@ -1114,11 +1147,6 @@ class Overlay(QWidget):
                     merge_external(evs or {}, sources={src}, dedupe=dedupe)
                 except Exception as e:
                     errors.append(name + ": " + str(e))
-            # drop events of calendars that were removed from the list
-            try:
-                prune_sources(active)
-            except Exception:
-                pass
             self._tasks = None
             if errors:
                 print("sync error:", "; ".join(errors))
@@ -1528,58 +1556,109 @@ class Overlay(QWidget):
         elif cfg.get("show_next_up", True):
             self._draw_next_up(p, pad, y)
 
-    def next_up(self, now=None):
-        """The next timed task still to come today: (date, task) or None.
+    def timed_on(self, d):
+        """[(start, end, task)] for the timed, not-done tasks of a day, sorted.
 
-        A task that started less than 10 minutes ago still counts, so a
-        meeting that just began can be joined from here.
+        ``end`` is None when the task has no end time.
+        """
+        out = []
+        for t in self._tasks_on(d):
+            start = _at(d, t.get("time"))
+            if t.get("done") or start is None:
+                continue
+            end = _at(d, t.get("end"))
+            if end is not None and end <= start:
+                end += datetime.timedelta(days=1)    # runs past midnight
+            out.append((start, end, t))
+        out.sort(key=lambda x: x[0])
+        return out
+
+    def next_up(self, now=None):
+        """The next timed task still to come today: (start, task) or None.
+
+        A task that started less than 10 minutes ago still counts, and a
+        meeting with a join link counts until it ends, so it can be joined
+        from here while it runs.
         """
         now = now or datetime.datetime.now()
-        best = None
-        for t in self._tasks_on(now.date()):
-            tm = (t.get("time") or "").strip()
-            if t.get("done") or len(tm) < 4 or ":" not in tm:
-                continue
-            try:
-                hh, mm = (int(x) for x in tm.split(":")[:2])
-            except ValueError:
-                continue
-            at = now.replace(hour=hh % 24, minute=mm % 60, second=0, microsecond=0)
-            if (now - at).total_seconds() > 600:
-                continue
-            if best is None or at < best[0]:
-                best = (at, t)
-        return best
+        for start, end, t in self.timed_on(now.date()):
+            if start >= now - datetime.timedelta(minutes=10):
+                return start, t
+            if t.get("link") and end is not None and now < end:
+                return start, t
+        return None
+
+    def tomorrow_first(self, now=None):
+        """(first timed task or None, how many tasks) for tomorrow."""
+        now = now or datetime.datetime.now()
+        d = now.date() + datetime.timedelta(days=1)
+        count = len([t for t in self._tasks_on(d) if not t.get("done")])
+        timed = self.timed_on(d)
+        return (timed[0] if timed else None), count
+
+    def _evening(self, now):
+        """True from the evening nudge time until midnight."""
+        if not self.cfg.get("evening_nudge", True):
+            return False
+        at = _at(now.date(), self.cfg.get("evening_time", "20:00"))
+        return at is not None and now >= at
 
     def _draw_next_up(self, p, pad, y):
-        """Bottom right: what comes next today, with a Join link for meetings."""
+        """Bottom right: what comes next today, with a Join button when a
+        meeting is about to start. In the evening, once today is done, a quiet
+        line about tomorrow instead."""
         cfg = self.cfg
-        nxt = self.next_up(self.now)
-        if nxt is None:
-            return
-        at, t = nxt
-        mins = int((at - self.now.replace(second=0, microsecond=0)).total_seconds() // 60)
-        if mins <= 0:
-            when = "NOW"
-        elif mins < 60:
-            when = f"IN {mins} MIN"
-        else:
-            when = t.get("time", "")
+        now = self.now
         f = _body(cfg, 8, QFont.Weight.DemiBold, 0.4)
         fm = QFontMetricsF(f)
-        join = "JOIN" if t.get("link") else ""
-        title = (t.get("title") or "").strip()
+        accent = _accent(cfg)
+        nxt = self.next_up(now)
+        join = ""
+        if nxt is None:
+            if not self._evening(now):
+                return
+            first, count = self.tomorrow_first(now)
+            if not count:
+                return
+            if first is not None:
+                t = first[2]
+                title = (t.get("title") or "").strip()
+                label = f"TOMORROW · {time_label(t.get('time'), cfg)}  "
+                more = count - 1
+            else:
+                t = None
+                title = f"{count} all-day" if count > 1 else "1 all-day"
+                label = "TOMORROW · "
+                more = 0
+            if more > 0:
+                title += f"  +{more} more"
+            label_pen = _ink(cfg, 150)
+            title_pen = _ink(cfg, 150)
+        else:
+            at, t = nxt
+            mins = int((at - now.replace(second=0, microsecond=0)).total_seconds() // 60)
+            if mins <= 0:
+                when = "NOW"
+            elif mins < 60:
+                when = f"IN {mins} MIN"
+            else:
+                when = time_label(t.get("time"), cfg)
+            # The Join button shows up only when the meeting is near.
+            if t.get("link") and mins <= JOIN_EARLY_MIN:
+                join = "JOIN NOW"
+            title = (t.get("title") or "").strip()
+            label = f"NEXT · {when}  "
+            label_pen = accent
+            title_pen = _ink(cfg, 190)
         room = self.width() - 2 * pad - 140 - (fm.horizontalAdvance(join) + 18 if join else 0)
         title = fm.elidedText(title, Qt.TextElideMode.ElideRight, max(40, room * 0.6))
-        label = f"NEXT · {when}  "
         x = self.width() - pad - fm.horizontalAdvance(label + title)
         if join:
             x -= fm.horizontalAdvance(join) + 18
         p.setFont(f)
-        accent = _accent(cfg)
-        p.setPen(accent)
+        p.setPen(label_pen)
         p.drawText(QPointF(x, y), label)
-        p.setPen(_ink(cfg, 190))
+        p.setPen(title_pen)
         p.drawText(QPointF(x + fm.horizontalAdvance(label), y), title)
         if join:
             jw = fm.horizontalAdvance(join) + 12

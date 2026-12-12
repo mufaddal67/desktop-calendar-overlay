@@ -3,6 +3,36 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.6.0
+
+- Gentle reminders, all as small tray notices, never a window:
+  - An early heads-up before timed events (30 minutes by default, set it
+    or turn it off in Settings > Clock > Coming up).
+  - The reminder just before (5 minutes by default) now covers every
+    event, not only the next one; events at the same time share one notice.
+  - An evening note about tomorrow (8 pm by default): the first event and
+    how many more. It shows once per evening.
+- Join Now: online meetings (Teams, Zoom, Meet, Webex) get a Join Now
+  button on the calendar 10 minutes before they start, and it stays until
+  the meeting ends. Before that the Next line stays quiet.
+- In the evening, once today has nothing left, the Next line shows
+  tomorrow's first event in a softer colour.
+- Times in the Next line and reminders follow the 12/24-hour clock setting.
+- iCloud (Apple) calendars: sign-in and sync were rewritten. iCloud's
+  replies were not being read (it formats them differently from what the
+  old code expected), so Apple sign-in found no calendars. The app now
+  follows iCloud's redirects to your own calendar server, leaves out
+  Reminders lists, uses each calendar's own colour, accepts app-specific
+  passwords pasted with spaces, gives clearer errors, and signs in without
+  freezing Settings.
+- Several calendars together: events that are in two calendars (for
+  example Outlook and a shared link) no longer vanish for a while when one
+  of them is turned off. Outlook sync waits and retries when Microsoft
+  says it is busy.
+- Tasks are saved safely: a sync and a task you add at the same moment no
+  longer overwrite each other, a save is never half written, and titles
+  with emoji save on every PC.
+
 ## 1.5.1
 
 - Edit mode no longer brings the calendar in front of your apps: it stays

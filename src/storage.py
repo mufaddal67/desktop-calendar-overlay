@@ -1,39 +1,64 @@
 """Local task store: date -> list of {title, color, time, done}."""
+import functools
 import json
 import os
+import threading
 
 STORE_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar_tasks.json")
+
+# Calendar sync runs on a background thread while the user may be adding or
+# ticking off tasks, so every read-modify-write holds this lock.
+_LOCK = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        with _LOCK:
+            return fn(*a, **kw)
+    return wrapper
 
 
 def _load_raw():
     if os.path.exists(STORE_PATH):
-        try:
-            with open(STORE_PATH) as f:
-                return json.load(f)
-        except Exception:
-            pass
+        # Older versions wrote the file in the system encoding.
+        for enc in ("utf-8", None):
+            try:
+                with open(STORE_PATH, encoding=enc) as f:
+                    data = json.load(f)
+                return data if isinstance(data, dict) else {}
+            except Exception:
+                continue
     return {}
 
 
 def _save_raw(data):
-    with open(STORE_PATH, "w") as f:
-        json.dump(data, f, indent=2)
+    # Write to a temp file first so a crash or a reader never sees half a file
+    # (a half file used to read as empty and the next save wiped every task).
+    tmp = STORE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, STORE_PATH)
 
 
+@_locked
 def all_tasks():
     return _load_raw()
 
 
+@_locked
 def tasks_for(date_str):
     return _load_raw().get(date_str, [])
 
 
+@_locked
 def set_tasks(date_str, tasks):
     data = _load_raw()
     data[date_str] = tasks
     _save_raw(data)
 
 
+@_locked
 def add_task(date_str, task):
     tasks = tasks_for(date_str)
     tasks.append(task)
@@ -66,6 +91,7 @@ def _dedupe_list(tasks):
     return order
 
 
+@_locked
 def dedupe_all():
     """Remove duplicate tasks in every day. Returns the count removed."""
     data = _load_raw()
@@ -83,6 +109,7 @@ def dedupe_all():
     return removed
 
 
+@_locked
 def merge_external(events_by_date, sources=None, dedupe=True):
     """Merge externally fetched events, replacing old ones from the same source.
 
@@ -113,6 +140,7 @@ def merge_external(events_by_date, sources=None, dedupe=True):
     _save_raw(data)
 
 
+@_locked
 def prune_sources(active_sources):
     """Remove synced tasks whose calendar is no longer in the calendar list."""
     active = set(active_sources or ())
@@ -131,6 +159,7 @@ def prune_sources(active_sources):
         _save_raw(data)
 
 
+@_locked
 def update_task(date_str, index, **changes):
     """Change fields of one task in place (title, time, color, done)."""
     tasks = tasks_for(date_str)
@@ -141,6 +170,7 @@ def update_task(date_str, index, **changes):
     return False
 
 
+@_locked
 def delete_task(date_str, index):
     tasks = tasks_for(date_str)
     if 0 <= index < len(tasks):

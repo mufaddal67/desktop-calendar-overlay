@@ -195,13 +195,22 @@ def _get(url, headers=None):
     req.add_header("Authorization", "Bearer " + access_token())
     for k, v in (headers or {}).items():
         req.add_header(k, v)
-    try:
-        with urllib.request.urlopen(req, timeout=30, context=_ssl()) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            raise RuntimeError("Outlook sign-in needed")
-        raise
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30, context=_ssl()) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise RuntimeError("Outlook sign-in needed")
+            # Microsoft throttles busy accounts; wait as asked and try again.
+            if e.code in (429, 503, 504) and attempt < 2:
+                try:
+                    wait = min(30, int(e.headers.get("Retry-After") or 5))
+                except ValueError:
+                    wait = 5
+                time.sleep(wait)
+                continue
+            raise RuntimeError(f"Outlook error {e.code}")
 
 
 def account_name():

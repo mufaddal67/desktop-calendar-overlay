@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout,
                              QListWidget, QListWidgetItem, QSpinBox,
                              QDoubleSpinBox, QSlider, QStackedWidget, QWidget,
                              QDateEdit, QColorDialog, QMessageBox, QFileDialog,
-                             QFrame, QScrollArea, QInputDialog)
+                             QFrame, QScrollArea, QInputDialog, QTimeEdit)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
@@ -827,8 +827,27 @@ class SettingsWindow(QDialog):
         self.spin_remind.setSuffix(" min before")
         self.spin_remind.setSpecialValueText("Off")
         upcoming.form.addRow("Remind me", self.spin_remind)
+        self.spin_headsup = QSpinBox()
+        self.spin_headsup.setRange(0, 180)
+        self.spin_headsup.setSingleStep(15)
+        self.spin_headsup.setSuffix(" min before")
+        self.spin_headsup.setSpecialValueText("Off")
+        upcoming.form.addRow("Early heads-up", self.spin_headsup)
+        self.cb_evening = QCheckBox("Evening note about tomorrow at")
+        self.time_evening = QTimeEdit()
+        self.time_evening.setDisplayFormat("HH:mm")
+        self.cb_evening.toggled.connect(self.time_evening.setEnabled)
+        ev_row = QWidget()
+        evl = QHBoxLayout(ev_row)
+        evl.setContentsMargins(0, 0, 0, 0)
+        evl.addWidget(self.cb_evening)
+        evl.addWidget(self.time_evening)
+        evl.addStretch(1)
+        upcoming.form.addRow(ev_row)
         upcoming.form.addRow(_heading("Reminders appear as a small notice from the "
-                                      "tray icon. Click it to join an online meeting."))
+                                      "tray icon, never a window. Online meetings "
+                                      "get a Join Now button on the calendar 10 "
+                                      "minutes before they start."))
         v.addWidget(upcoming)
 
         months = _section("Moving around")
@@ -1041,6 +1060,8 @@ class SettingsWindow(QDialog):
             w.valueChanged.connect(self._changed)
         for w in self.findChildren(QSpinBox) + self.findChildren(QDoubleSpinBox):
             w.valueChanged.connect(self._changed)
+        for w in self.findChildren(QTimeEdit):
+            w.timeChanged.connect(self._changed)
         for w in self.findChildren(ColorSwatch):
             w.changed.connect(self._changed)
         self.ed_palette.textChanged.connect(self._changed)
@@ -1081,6 +1102,12 @@ class SettingsWindow(QDialog):
             self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
             self.cb_next_up.setChecked(bool(c.get("show_next_up", True)))
             self.spin_remind.setValue(int(c.get("remind_minutes", 5) or 0))
+            self.spin_headsup.setValue(int(c.get("headsup_minutes", 30) or 0))
+            self.cb_evening.setChecked(bool(c.get("evening_nudge", True)))
+            self.time_evening.setEnabled(self.cb_evening.isChecked())
+            from PyQt6.QtCore import QTime
+            tm = QTime.fromString(str(c.get("evening_time") or "20:00"), "HH:mm")
+            self.time_evening.setTime(tm if tm.isValid() else QTime(20, 0))
             self.cb_clock_drag.setChecked(bool(c.get("clock_draggable", True)))
             self.spin_interval.setValue(int(c.get("sync_interval_minutes", 5)))
             self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
@@ -1337,25 +1364,27 @@ class SettingsWindow(QDialog):
             QLineEdit.EchoMode.Password)
         if not ok or not pwd.strip():
             return
-        try:
-            cals = apple_list_calendars(user.strip(), pwd.strip())
-        except Exception as e:
-            QMessageBox.warning(self, "Apple Sign In",
-                                "Could not sign in: " + str(e))
+        from integrations.apple_calendar import clean_password
+        user, pwd = user.strip(), clean_password(pwd)
+        found = {}
+        if not self._run_blocking(
+                "Apple Sign In", "Signing in to iCloud...",
+                lambda: found.update(cals=apple_list_calendars(user, pwd))):
             return
-        for name, url in cals:
+        for name, url, color in found.get("cals", []):
             same = [c for c in self.calendars
                     if c.get("type") == "apple" and c.get("value") == url]
             if same:
                 same[0]["enabled"] = True
-                same[0]["apple_user"] = user.strip()
-                same[0]["apple_pass"] = pwd.strip()
+                same[0]["apple_user"] = user
+                same[0]["apple_pass"] = pwd
             else:
                 self.calendars.append({"name": name or "Apple Calendar",
                                        "type": "apple", "value": url,
-                                       "color": "#9ece6a", "enabled": True,
-                                       "apple_user": user.strip(),
-                                       "apple_pass": pwd.strip()})
+                                       "color": color or "#9ece6a",
+                                       "enabled": True,
+                                       "apple_user": user,
+                                       "apple_pass": pwd})
         self._reload_cals()
         self._apply(quiet=True)
         if self.on_sync:
@@ -1454,6 +1483,9 @@ class SettingsWindow(QDialog):
         c["clock_24h"] = self.cb_clock_24h.isChecked()
         c["show_next_up"] = self.cb_next_up.isChecked()
         c["remind_minutes"] = int(self.spin_remind.value())
+        c["headsup_minutes"] = int(self.spin_headsup.value())
+        c["evening_nudge"] = self.cb_evening.isChecked()
+        c["evening_time"] = self.time_evening.time().toString("HH:mm")
         c["clock_draggable"] = self.cb_clock_drag.isChecked()
         c["sync_interval_minutes"] = int(self.spin_interval.value())
         c["dedupe_sync"] = self.cb_dedupe.isChecked()
