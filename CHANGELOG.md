@@ -5,6 +5,9 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.6.0
 
+- Outlook sign-in works for everyone: the app now has its own Microsoft
+  app ID, so Outlook, Hotmail and Microsoft 365 accounts (work, school and
+  personal) can sign in with one click, on Windows and macOS.
 - Gentle reminders, all as small tray notices, never a window:
   - An early heads-up before timed events (30 minutes by default, set it
     or turn it off in Settings > Clock > Coming up).

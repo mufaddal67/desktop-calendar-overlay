@@ -2,6 +2,8 @@
 
 NOTES = {
     "1.6.0": [
+        "Sign in with Outlook, Hotmail or Microsoft 365 in Settings > "
+        "Calendars: no setup needed any more.",
         "Gentle reminders: a quiet heads-up 30 minutes before, a reminder "
         "just before, and one evening note about tomorrow (Settings > Clock).",
         "Online meetings get a Join Now button on the calendar 10 minutes "

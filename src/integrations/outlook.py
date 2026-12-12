@@ -29,7 +29,7 @@ import urllib.request
 import webbrowser
 
 # The app's own registration. Empty until one is made: see README.
-CLIENT_ID = ""
+CLIENT_ID = "f62c5c13-aaed-4868-aabc-bc357b2446e3"  # public client, not a secret
 
 AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -48,16 +48,19 @@ def _ssl():
 
 
 def client_id():
-    if CLIENT_ID:
-        return CLIENT_ID
+    """The Microsoft app ID. One someone set themselves wins, so a sign-in
+    made with it keeps working; otherwise the app's own ID."""
     env = os.environ.get("CAL_MS_CLIENT_ID", "").strip()
     if env:
         return env
     try:
         from config import load
-        return str(load().get("ms_client_id") or "").strip()
+        own = str(load().get("ms_client_id") or "").strip()
+        if own:
+            return own
     except Exception:
-        return ""
+        pass
+    return CLIENT_ID
 
 
 def has_client():
