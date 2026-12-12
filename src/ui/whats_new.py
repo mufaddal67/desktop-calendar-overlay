@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.7": [
+        "The updater now removes the old version before installing.",
+    ],
     "1.3.6": [
         "Fixed the Start menu entry showing a Python icon.",
     ],

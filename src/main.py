@@ -357,13 +357,16 @@ def _download_and_install(asset_url):
     if not download():
         return
 
-    # Create updater batch script
+    # Create updater batch script. It waits for the app to close, removes the
+    # old version, moves the new one in place, then starts it.
     bat_path = os.path.join(tempfile.gettempdir(), "dc_update.bat")
     with open(bat_path, "w") as f:
         f.write("@echo off\n")
         f.write("timeout /t 2 /nobreak >nul\n")
-        f.write('del "{}"\n'.format(current_exe))
-        f.write('move /y "{}" "{}"\n'.format(new_exe, current_exe))
+        f.write(":retry\n")
+        f.write('del /f /q "{}" >nul 2>&1\n'.format(current_exe))
+        f.write('if exist "{}" (timeout /t 1 /nobreak >nul & goto retry)\n'.format(current_exe))
+        f.write('move /y "{}" "{}" >nul\n'.format(new_exe, current_exe))
         f.write('start "" "{}"\n'.format(current_exe))
         f.write('del "%~f0"\n')
 

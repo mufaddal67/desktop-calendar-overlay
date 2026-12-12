@@ -3,6 +3,10 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.7
+
+- The updater now removes the old version before installing the new one.
+
 ## 1.3.6
 
 - Fixed the Start menu entry showing a Python icon.
