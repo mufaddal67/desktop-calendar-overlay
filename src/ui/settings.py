@@ -23,7 +23,7 @@ from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for)
 
 CAL_TYPES = [("Google Calendar", "google"),
-             ("iCal / Outlook (.ics URL or file)", "ics")]
+             ("iCal / Outlook / Apple iCloud (.ics URL or file)", "ics")]
 
 
 def _text_color(bg):
@@ -541,6 +541,9 @@ class SettingsWindow(QDialog):
         btn_add.setMaximumWidth(190)
         btn_add.clicked.connect(self._add_cal)
         add.form.addRow("", btn_add)
+        add.form.addRow("", _heading("Apple iCloud: on iCloud.com open Calendar, "
+                                     "share a calendar, turn on Public Calendar, "
+                                     "copy the link and paste it above."))
         v.addWidget(add)
 
         sync = _section("Sync")

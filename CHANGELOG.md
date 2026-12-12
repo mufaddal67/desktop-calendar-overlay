@@ -3,6 +3,10 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.9
+
+- Apple iCloud calendars can be added with a public link.
+
 ## 1.2.8
 
 - Settings preview moved to the top and restyled to match the website.

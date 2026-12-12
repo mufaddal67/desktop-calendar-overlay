@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.9": [
+        "Apple iCloud calendars can now be added via a public link.",
+    ],
     "1.2.8": [
         "Settings preview now sits at the top and looks like the website preview.",
     ],
