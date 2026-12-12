@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.6": [
+        "Fixed the Start menu entry showing a Python icon.",
+    ],
     "1.3.5": [
         "Fixed the update check (SSL certificate error).",
     ],

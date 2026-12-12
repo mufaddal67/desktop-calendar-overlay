@@ -28,6 +28,10 @@ def _target_and_args():
 
 
 def _register_windows():
+    # Only register a real app, not a Python script run from source. A script
+    # shortcut would show a Python icon and open a console window.
+    if not getattr(sys, "frozen", False):
+        return False
     appdata = os.environ.get("APPDATA", "")
     programs = os.path.join(appdata, "Microsoft", "Windows", "Start Menu", "Programs")
     if not os.path.isdir(programs):
@@ -101,6 +105,17 @@ def ensure_registered():
         return False
     try:
         if sys.platform == "win32":
+            # Remove a stale shortcut left by an older source run.
+            if not getattr(sys, "frozen", False):
+                appdata = os.environ.get("APPDATA", "")
+                lnk = os.path.join(appdata, "Microsoft", "Windows",
+                                    "Start Menu", "Programs",
+                                    "Desktop Calendar.lnk")
+                try:
+                    if os.path.exists(lnk):
+                        os.remove(lnk)
+                except OSError:
+                    pass
             return _register_windows()
         return _register_mac()
     except Exception:

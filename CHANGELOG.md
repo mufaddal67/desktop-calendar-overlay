@@ -3,6 +3,10 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.6
+
+- Fixed the Start menu entry showing a Python icon.
+
 ## 1.3.5
 
 - Fixed the update check SSL certificate error.
