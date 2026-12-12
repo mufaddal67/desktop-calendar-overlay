@@ -133,7 +133,7 @@
           <ul class="ticks" data-reveal style="--d:200ms">
             <li>Stays behind other windows, by default</li>
             <li>Repaints only when the desktop is visible</li>
-            <li>One sign-in, then all your calendars arrive</li>
+            <li>Paste a link or sign in, and your calendars arrive</li>
           </ul>
         </div>
       </div>
@@ -237,25 +237,25 @@
           <li class="step" data-reveal style="--d:80ms">
             <span class="step-n">02</span>
             <div class="step-body">
-              <h3>Sign in with Google, one time</h3>
-              <p>Your browser opens. You choose an account and allow read-only access. The app then adds every calendar you own — no ticking boxes.</p>
+              <h3>Paste your calendar’s link</h3>
+              <p>In Settings, press <b>Add Google Calendar</b>. It opens Google Calendar’s settings and shows three short steps: pick the calendar, scroll to <b>Integrate calendar</b>, copy the <b>Secret address in iCal format</b>. Paste it in. No sign-in, no warning screens. Outlook and Microsoft 365 can sign in instead.</p>
             </div>
             <div class="step-art">
               <div class="consent">
                 <div class="consent-top">
                   <span class="g-mark" aria-hidden="true">G</span>
-                  <b>Sign in with Google</b>
+                  <b>Add Google Calendar</b>
                 </div>
                 <div class="consent-row">
                   <span class="avatar-sm"></span>
-                  <span><b>you@gmail.com</b><i>Desktop Calendar</i></span>
+                  <span><b>Secret address in iCal format</b><i>calendar.google.com/calendar/ical/…/basic.ics</i></span>
                 </div>
                 <div class="consent-scope">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 10h17M8 3v3.5M16 3v3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                  <span>See your calendar events</span>
+                  <span>Your events, repeats and times</span>
                   <em>read only</em>
                 </div>
-                <div class="consent-btn">Allow</div>
+                <div class="consent-btn">Add calendar</div>
               </div>
             </div>
           </li>
@@ -496,15 +496,15 @@
         <div class="faq-list">
           <details data-reveal>
             <summary>Does it read my email or my files?<span class="plus" aria-hidden="true"></span></summary>
-            <p>No. The app asks Google for one permission only: read your calendar events. It cannot change, create or delete events, and it never sees your password, your email or your files.</p>
+            <p>No. With a calendar link, the app only downloads that calendar’s events. If you sign in with Google or Outlook instead, it asks for one permission: read your calendar events. It cannot change, create or delete events, and it never sees your password, your email or your files.</p>
           </details>
           <details data-reveal>
             <summary>Where does my data go?<span class="plus" aria-hidden="true"></span></summary>
             <p>Nowhere. Calendar data, tasks and settings stay in a JSON file on your own computer. There is no account system and no server run by this project. You can read the whole story on the <a href="privacy.html">privacy page</a>.</p>
           </details>
           <details data-reveal>
-            <summary>What is the “Google hasn’t verified this app” screen?<span class="plus" aria-hidden="true"></span></summary>
-            <p>It appears while Google reviews the app. Press <b>Advanced</b>, then <b>Go to Desktop Calendar (unsafe)</b>. The warning is about Google’s review status, not about the app’s code, which is public.</p>
+            <summary>How do I add Google Calendar without the “unverified app” screen?<span class="plus" aria-hidden="true"></span></summary>
+            <p>Use the link instead of signing in. In Settings &gt; Calendars press <b>Add Google Calendar</b>, then in Google Calendar open <b>Settings</b>, click your calendar under <b>Settings for my calendars</b>, scroll to <b>Integrate calendar</b> and copy the <b>Secret address in iCal format</b>. Paste it into the app. Keep that address private: anyone with it can see the calendar. Signing in with Google still works under <b>Sign in with Google</b>; it shows Google’s “hasn’t verified this app” screen because Google only verifies apps on a domain you own. Press <b>Advanced</b>, then continue. The app’s code is public.</p>
           </details>
           <details data-reveal>
             <summary>How do I remove it?<span class="plus" aria-hidden="true"></span></summary>

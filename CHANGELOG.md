@@ -5,6 +5,10 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.0
 
+- Add Google Calendar without signing in: Settings > Calendars > "Add Google
+  Calendar" opens Google Calendar's settings, shows three short steps and
+  takes the calendar's secret iCal address. No "unverified app" screen.
+  Signing in with Google is still there as the advanced option.
 - Outlook sign-in: Settings > Calendars > Sign in with Outlook connects an
   Outlook.com, Hotmail or Microsoft 365 account (Microsoft Graph, browser
   sign-in, read-only). Every calendar on the account syncs, with repeats,

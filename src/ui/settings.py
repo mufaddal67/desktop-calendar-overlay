@@ -30,8 +30,8 @@ from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for)
 from version import __version__
 
-CAL_TYPES = [("Google Calendar", "google"),
-             ("iCal / Outlook / Apple iCloud (.ics URL or file)", "ics")]
+CAL_TYPES = [("iCal link or file (Google, Outlook, iCloud, .ics)", "ics"),
+             ("Google Calendar (signed in)", "google")]
 
 LAYOUT_NAMES = {"corner": "Corner widget", "fullwall": "Full wallpaper",
                 "tray": "Tray only"}
@@ -398,6 +398,111 @@ PAGES = (
 )
 
 
+GOOGLE_ICAL_PREFIX = "https://calendar.google.com/calendar/ical/"
+GOOGLE_SETTINGS_URL = "https://calendar.google.com/calendar/r/settings"
+
+
+class GoogleLinkDialog(QDialog):
+    """Add a Google calendar by its secret iCal address, step by step."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Add Google Calendar")
+        self.setMinimumWidth(560)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 20, 22, 18)
+        v.setSpacing(12)
+        head = QLabel("ADD GOOGLE CALENDAR")
+        head.setObjectName("DayTitle")
+        v.addWidget(head)
+        steps = QLabel(
+            "<ol style='margin-left:-20px'>"
+            "<li>Press <b>Open Google Calendar settings</b> below.</li>"
+            "<li>On the left, under <b>Settings for my calendars</b>, click the "
+            "calendar you want.</li>"
+            "<li>Scroll to <b>Integrate calendar</b> and copy the "
+            "<b>Secret address in iCal format</b>.</li></ol>"
+            "Paste it here. Repeat for each calendar you want on the desktop.")
+        steps.setWordWrap(True)
+        steps.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(steps)
+        opener = QPushButton("Open Google Calendar settings")
+        opener.clicked.connect(self._open)
+        row = QHBoxLayout()
+        row.addWidget(opener)
+        row.addStretch(1)
+        v.addLayout(row)
+        form = QFormLayout()
+        self.ed_link = QLineEdit()
+        self.ed_link.setPlaceholderText(GOOGLE_ICAL_PREFIX + "…/basic.ics")
+        self.ed_link.textChanged.connect(self._check)
+        self.ed_name = QLineEdit()
+        self.ed_name.setPlaceholderText("Name, for example Personal")
+        form.addRow("Secret address", self.ed_link)
+        form.addRow("Name", self.ed_name)
+        v.addLayout(form)
+        self.msg = QLabel("")
+        self.msg.setObjectName("Hint")
+        self.msg.setWordWrap(True)
+        v.addWidget(self.msg)
+        note = QLabel("Keep this address private: anyone with it can see the "
+                      "calendar. It stays on this computer.")
+        note.setObjectName("Hint")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        btns = QHBoxLayout()
+        btns.addStretch(1)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        self.btn_add = QPushButton("Add calendar")
+        self.btn_add.setObjectName("Primary")
+        self.btn_add.setEnabled(False)
+        self.btn_add.clicked.connect(self.accept)
+        btns.addWidget(cancel)
+        btns.addWidget(self.btn_add)
+        v.addLayout(btns)
+
+    def _open(self):
+        from ui.overlay import open_link
+        open_link(GOOGLE_SETTINGS_URL)
+
+    @staticmethod
+    def clean(text):
+        url = (text or "").strip().strip('"').strip()
+        if url.lower().startswith("webcal://"):
+            url = "https://" + url[9:]
+        return url
+
+    def _check(self):
+        url = self.clean(self.ed_link.text())
+        ok = url.startswith(GOOGLE_ICAL_PREFIX) and url.endswith(".ics")
+        if not url:
+            self.msg.setText("")
+        elif not ok:
+            self.msg.setText("That is not a Google iCal address. It starts with "
+                             + GOOGLE_ICAL_PREFIX + " and ends with .ics.")
+        elif "/public/" in url:
+            self.msg.setText("This is the public address: it only works if the "
+                             "calendar is public. The secret address is better.")
+        else:
+            self.msg.setText("Looks right.")
+        self.btn_add.setEnabled(ok)
+
+    def result_link(self):
+        url = self.clean(self.ed_link.text())
+        name = self.ed_name.text().strip()
+        if not name:
+            import urllib.parse
+            try:
+                cid = urllib.parse.unquote(url[len(GOOGLE_ICAL_PREFIX):].split("/")[0])
+                name = cid if "@" in cid else "Google Calendar"
+                if "group.calendar.google.com" in cid or "holiday" in cid:
+                    name = "Google Calendar"
+            except Exception:
+                name = "Google Calendar"
+        return url, name
+
+
 class SettingsWindow(QDialog):
     def __init__(self, cfg=None, on_apply=None, on_sync=None, parent=None, live=None):
         super().__init__(parent)
@@ -736,10 +841,24 @@ class SettingsWindow(QDialog):
         page, v = self._page()
         v.setSpacing(10)
 
+        # Google by its private iCal link: no sign-in, no "unverified app"
+        # warning from Google, works for any Google account.
+        glink = QHBoxLayout()
+        glink.setSpacing(12)
+        self.btn_google_link = QPushButton("Add Google Calendar...")
+        self.btn_google_link.setObjectName("Primary")
+        self.btn_google_link.clicked.connect(self._google_link)
+        lbl_glink = QLabel("Google Calendar: copy your calendar's secret iCal "
+                           "address and paste it in. No sign-in needed.")
+        lbl_glink.setObjectName("Hint")
+        lbl_glink.setWordWrap(True)
+        glink.addWidget(self.btn_google_link, 0)
+        glink.addWidget(lbl_glink, 1)
+        v.addLayout(glink)
+
         goog = QHBoxLayout()
         goog.setSpacing(12)
         self.btn_google = QPushButton("Sign in with Google...")
-        self.btn_google.setObjectName("Primary")
         self.btn_google.clicked.connect(self._google_login)
         self.lbl_google = QLabel("")
         self.lbl_google.setObjectName("Hint")
@@ -1161,9 +1280,9 @@ class SettingsWindow(QDialog):
                                         "to sign out.")
             elif ga.uses_app_key():
                 self.btn_google.setText("Sign In With Google...")
-                self.lbl_google.setText("Not connected. Press the button, choose "
-                                        "your account in the browser and press "
-                                        "Allow. That is all.")
+                self.lbl_google.setText("Advanced: sign in instead of pasting a "
+                                        "link. Google shows an \"unverified app\" "
+                                        "warning; press Advanced, then continue.")
             else:
                 self.btn_google.setText("Finish Google Sign-In...")
                 self.lbl_google.setText("The key file is saved. Sign in once to "
@@ -1183,6 +1302,23 @@ class SettingsWindow(QDialog):
                 same[0]["enabled"] = True
             else:
                 self.calendars.append(cal)
+        self._reload_cals()
+        self._apply(quiet=True)
+        if self.on_sync:
+            self.on_sync()
+
+    def _google_link(self):
+        dlg = GoogleLinkDialog(self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        url, name = dlg.result_link()
+        same = [c for c in self.calendars if c.get("value") == url]
+        if same:
+            same[0]["enabled"] = True
+        else:
+            self.calendars.append({"name": name, "type": "ics", "value": url,
+                                   "color": self.cfg.get("source_colors", {})
+                                   .get("google", "#5b8cff"), "enabled": True})
         self._reload_cals()
         self._apply(quiet=True)
         if self.on_sync:

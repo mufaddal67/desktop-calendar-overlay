@@ -180,7 +180,16 @@ are removed on the next sync. `Remove duplicates now` cleans the current store.
 - `Esc` leaves edit mode / hides the tray overlay / closes.
 - Tray -> `Move to next screen` moves the widget to another monitor.
 
-## Sign in to Google Calendar
+## Add Google Calendar with its link (recommended)
+
+Settings > Calendars > **Add Google Calendar**. The button opens Google
+Calendar's settings. Click the calendar under *Settings for my calendars*,
+scroll to *Integrate calendar*, copy the **Secret address in iCal format**
+(`https://calendar.google.com/calendar/ical/.../basic.ics`) and paste it in.
+No sign-in and no "unverified app" screen. Repeat for each calendar. Keep the
+address private: anyone with it can read that calendar.
+
+## Sign in to Google Calendar (advanced)
 
 No calendar file to download and no setting up. Open `Settings... > Calendars`
 and press `Sign in with Google...`:

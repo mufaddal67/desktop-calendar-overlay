@@ -2,6 +2,8 @@
 
 NOTES = {
     "1.5.0": [
+        "Add Google Calendar by pasting its secret link: no sign-in and no "
+        "warning screen.",
         "Sign in with Outlook or Microsoft 365 in Settings > Calendars.",
         "A 'Next' line shows what is coming up today, with a Join button "
         "for online meetings.",
