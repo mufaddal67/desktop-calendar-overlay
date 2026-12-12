@@ -41,6 +41,9 @@ def _tray_icon(accent=DEFAULT_ACCENT):
 def main():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    import os as _os
+    _config_path = _os.path.join(_os.path.expanduser("~"), ".desktop_calendar.json")
+    _first_run = not _os.path.exists(_config_path)
     cfg = load_config()
     # Make sure the app shows up in the Start menu / Spotlight even when it
     # is not running.
@@ -48,6 +51,19 @@ def main():
         ensure_registered()
     except Exception:
         pass
+    # On the very first launch, read the wallpaper and pick an accent that
+    # opposes it, so the app stays legible.
+    if _first_run:
+        try:
+            from ui.wallpaper import auto_accent
+            _screen = app.primaryScreen()
+            if _screen is not None:
+                _accent = auto_accent(_screen.geometry(), _screen)
+                if _accent:
+                    cfg["accent"] = _accent
+                    save_config(cfg)
+        except Exception:
+            pass
     ov = Overlay(desktop_mode=True)
 
     tray = QSystemTrayIcon(_tray_icon(cfg.get("accent", DEFAULT_ACCENT)))
@@ -68,10 +84,26 @@ def main():
     act_sync = QAction("Sync calendars")
     act_show = QAction("Show / Hide")
     act_layout = QMenu("Layout", menu)
+    _layout_actions = {}
     for m in ("corner", "fullwall", "tray"):
         a = QAction(m, act_layout)
-        a.triggered.connect(lambda checked=False, mode=m: ov.set_layout(mode))
+        a.setCheckable(True)
+        a.setChecked(m == cfg.get("layout", "corner"))
+        _layout_actions[m] = a
+
+        def _choose(mode=m):
+            ov.set_layout(mode)
+            for mm, aa in _layout_actions.items():
+                aa.setChecked(mm == mode)
+
+        a.triggered.connect(_choose)
         act_layout.addAction(a)
+
+    def _update_layout_checks(mode):
+        for mm, aa in _layout_actions.items():
+            aa.setChecked(mm == mode)
+
+    ov.layout_callback = _update_layout_checks
     act_view = QMenu("View", menu)
     for label, key in (("Month", "month"), ("Week", "week")):
         a = QAction(label, act_view)

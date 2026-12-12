@@ -3,6 +3,19 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.6
+
+- macOS no longer asks for screen recording permission at start-up. The app
+  reads the wallpaper file instead of grabbing the screen.
+- The layout you pick is ticked in the tray menu and stays until you pick
+  another one.
+- Full wall on macOS stays on the main screen instead of making a new
+  full-screen Space.
+- The clock keeps its own place for each layout and for month and week view,
+  so it no longer disappears when you switch.
+- On the first launch the app reads the wallpaper and picks an accent colour
+  that opposes it, so text stays legible.
+
 ## 1.2.5
 
 - The app now adds itself to the Windows Start menu (and to ~/Applications on

@@ -1,6 +1,14 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.6": [
+        "macOS no longer asks for screen recording at start.",
+        "The chosen layout is ticked in the tray menu and stays until you "
+        "change it.",
+        "Full wall on macOS stays on your main screen.",
+        "The clock keeps its place for each layout and view.",
+        "On first launch the accent colour is picked to oppose the wallpaper.",
+    ],
     "1.2.5": [
         "The app now shows up in the Windows Start menu and macOS Spotlight "
         "search, even when it is not running.",

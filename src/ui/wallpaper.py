@@ -1,10 +1,12 @@
-"""Read the wallpaper behind the widget to pick a readable text colour.
+"""Read the wallpaper behind the widget to pick a readable text colour and a
+contrasting accent colour.
 
 Light text on a dark wallpaper, dark text on a light one. The manual text
-colour stays in charge when the user turns the automatic pick off.
+colour and accent stay in charge when the user turns the automatic pick off.
 """
 import os
 import sys
+import colorsys
 
 from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import QApplication
@@ -22,7 +24,6 @@ def _brightness(rgb):
 
 
 def _median_brightness(colors):
-    """Middle brightness of the samples. Our own text cannot swing it."""
     if not colors:
         return None
     vals = sorted(_brightness(c) for c in colors)
@@ -30,7 +31,6 @@ def _median_brightness(colors):
 
 
 def _windows_wallpaper():
-    """The current wallpaper file and how Windows draws it."""
     if sys.platform != "win32":
         return "", "fill"
     path = ""
@@ -67,8 +67,35 @@ def _windows_wallpaper():
     return path, style
 
 
+def _mac_wallpaper():
+    if sys.platform != "darwin":
+        return ""
+    try:
+        import Cocoa
+        from Cocoa import NSScreen, NSWorkspace
+        ws = NSWorkspace.sharedWorkspace()
+        for screen in NSScreen.screens():
+            url = ws.desktopImageURLForScreen_(screen)
+            if url is None:
+                continue
+            path = url.path()
+            if path and os.path.exists(path):
+                return path
+    except Exception:
+        pass
+    return ""
+
+
+def _wallpaper_path():
+    if sys.platform == "win32":
+        path, _ = _windows_wallpaper()
+        return path, _windows_wallpaper()[1] if False else None
+    if sys.platform == "darwin":
+        return _mac_wallpaper(), "fill"
+    return "", "fill"
+
+
 def _virtual_rect():
-    """One rectangle around every screen, for a wallpaper that spans them."""
     rects = [s.geometry() for s in QApplication.screens()]
     if not rects:
         return None
@@ -81,7 +108,6 @@ def _virtual_rect():
 
 
 def _image_points(img_w, img_h, scr, rect, style, cols=11, rows=9):
-    """Points of the wallpaper image that sit under a screen rectangle."""
     sx, sy, sw, sh = scr.x(), scr.y(), scr.width(), scr.height()
     if sw <= 0 or sh <= 0:
         return []
@@ -97,7 +123,7 @@ def _image_points(img_w, img_h, scr, rect, style, cols=11, rows=9):
             elif style == "center":
                 ix = px - (sw - img_w) / 2.0
                 iy = py - (sh - img_h) / 2.0
-            else:  # fill or fit
+            else:
                 scale = (max(sw / img_w, sh / img_h) if style == "fill"
                          else min(sw / img_w, sh / img_h))
                 ix = (px - (sw - img_w * scale) / 2.0) / scale
@@ -107,9 +133,22 @@ def _image_points(img_w, img_h, scr, rect, style, cols=11, rows=9):
     return pts
 
 
-def _wallpaper_colors(screen, rect):
+def _wallpaper_style():
+    if sys.platform == "win32":
+        _, style = _windows_wallpaper()
+        return style
+    return "fill"
+
+
+def _sample_wallpaper_colors(rect, screen):
     """Samples straight from the wallpaper file, with no window on top."""
-    path, style = _windows_wallpaper()
+    if sys.platform == "win32":
+        path, style = _windows_wallpaper()
+    elif sys.platform == "darwin":
+        path = _mac_wallpaper()
+        style = "fill"
+    else:
+        return []
     if not path or not os.path.exists(path):
         return []
     img = QImage(path)
@@ -129,7 +168,13 @@ def _wallpaper_colors(screen, rect):
 
 
 def _screen_colors(screen, rect):
-    """Fallback: copy the screen area and read its pixels."""
+    """Fallback: copy the screen area and read its pixels.
+
+    Only used on Windows. On macOS this triggers a screen-recording
+    permission prompt, so it is avoided.
+    """
+    if sys.platform != "win32":
+        return []
     geo = screen.geometry()
     shot = screen.grabWindow(0, rect.x() - geo.x(), rect.y() - geo.y(),
                              rect.width(), rect.height())
@@ -147,25 +192,51 @@ def _screen_colors(screen, rect):
     return colors
 
 
+def _sample_colors(rect, screen):
+    colors = []
+    try:
+        colors = _sample_wallpaper_colors(rect, screen)
+    except Exception:
+        colors = []
+    if not colors and sys.platform == "win32":
+        try:
+            colors = _screen_colors(screen, rect)
+        except Exception:
+            colors = []
+    return colors
+
+
 def auto_ink(rect, screen=None):
-    """Return a light or dark text colour for the area behind a rectangle."""
     if screen is None:
         app = QApplication.instance()
         screen = app.primaryScreen() if app is not None else None
     if screen is None or rect.width() <= 0 or rect.height() <= 0:
         return None
-    colors = []
-    if sys.platform == "win32":
-        try:
-            colors = _wallpaper_colors(screen, rect)
-        except Exception:
-            colors = []
-    if not colors:
-        try:
-            colors = _screen_colors(screen, rect)
-        except Exception:
-            colors = []
+    colors = _sample_colors(rect, screen)
     bright = _median_brightness(colors)
     if bright is None:
         return None
     return LIGHT_INK if bright < DARK_BELOW else DARK_INK
+
+
+def auto_accent(rect, screen=None):
+    """Pick an accent colour that opposes the wallpaper's average colour."""
+    if screen is None:
+        app = QApplication.instance()
+        screen = app.primaryScreen() if app is not None else None
+    if screen is None or rect.width() <= 0 or rect.height() <= 0:
+        return None
+    colors = _sample_colors(rect, screen)
+    if not colors:
+        return None
+    r = sum(c[0] for c in colors) / len(colors)
+    g = sum(c[1] for c in colors) / len(colors)
+    b = sum(c[2] for c in colors) / len(colors)
+    h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+    # Oppose the wallpaper hue.
+    h = (h + 0.5) % 1.0
+    # Keep it vivid and readable.
+    s = max(0.55, min(0.85, s if s > 0.2 else 0.65))
+    v = 0.78 if v < 0.5 else 0.62
+    rr, gg, bb = colorsys.hsv_to_rgb(h, s, v)
+    return "#%02x%02x%02x" % (int(rr * 255), int(gg * 255), int(bb * 255))

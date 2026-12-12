@@ -353,6 +353,7 @@ class Overlay(QWidget):
         self.view_month = self.now.month
         self.edit_mode = False
         self.edit_mode_callback = None
+        self.layout_callback = None
         self.desktop_mode = desktop_mode
         self.layout_mode = self.cfg.get("layout", "corner")
         self.status_callback = None
@@ -361,7 +362,8 @@ class Overlay(QWidget):
         self._drag_offset = QPoint()
         self._dragging_clock = False
         self._clock_drag_start = QPoint()
-        self._clock_offset = list(self.cfg.get("clock_pos") or [28, 22])
+        self._clock_offset = self._clock_offset_for(
+            self.layout_mode, self.cfg.get("view", "month"))
         self._window_offset = self.cfg.get("window_pos")
         self._press_pos = None
         self._press_global = None
@@ -448,11 +450,13 @@ class Overlay(QWidget):
         if mode != "fullwall" and (self._on_desktop or self.isVisible()):
             self._detach_desktop()
         if mode == "fullwall":
-            # A normal window over the wallpaper. Parenting it into a shell
-            # wallpaper layer put it behind the wallpaper on some Windows
-            # builds, where it could not be seen at all.
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-            self.showFullScreen()
+            if sys.platform == "darwin":
+                # Full screen on macOS creates a new Space. Keep it on the
+                # main screen instead.
+                self.showNormal()
+            else:
+                self.showFullScreen()
             self.setGeometry(self._screen().geometry())
             self._drop_to_bottom()
             for _ms in (60, 200, 600, 1200):
@@ -510,6 +514,28 @@ class Overlay(QWidget):
         except Exception:
             pass
 
+    def _clock_key(self, layout=None, view=None):
+        layout = layout or self.layout_mode
+        view = view or self.cfg.get("view", "month")
+        return str(layout) + ":" + str(view)
+
+    def _clock_offset_for(self, layout, view):
+        positions = self.cfg.get("clock_positions")
+        if isinstance(positions, dict):
+            val = positions.get(str(layout) + ":" + str(view))
+            if isinstance(val, (list, tuple)) and len(val) == 2:
+                try:
+                    return [int(val[0]), int(val[1])]
+                except (TypeError, ValueError):
+                    pass
+        legacy = self.cfg.get("clock_pos")
+        if isinstance(legacy, (list, tuple)) and len(legacy) == 2:
+            try:
+                return [int(legacy[0]), int(legacy[1])]
+            except (TypeError, ValueError):
+                pass
+        return [28, 22]
+
     def set_layout(self, mode):
         if mode == self.layout_mode:
             return
@@ -517,13 +543,19 @@ class Overlay(QWidget):
         self.cfg["layout"] = mode
         save_config(self.cfg)
         self.apply_settings(self.cfg)
+        if self.layout_callback is not None:
+            try:
+                self.layout_callback(mode)
+            except Exception:
+                pass
 
     def apply_settings(self, cfg=None):
         """Use a saved settings dict at once: layout, colours, timers."""
         if cfg:
             self.cfg = cfg
         self.layout_mode = self.cfg.get("layout", "corner")
-        self._clock_offset = list(self.cfg.get("clock_pos") or [28, 22])
+        self._clock_offset = self._clock_offset_for(
+            self.layout_mode, self.cfg.get("view", "month"))
         self._window_offset = self.cfg.get("window_pos")
         self._sync_timer.start(max(1, int(self.cfg.get("sync_interval_minutes", 15))) * 60 * 1000)
         if self.layout_mode in ("fullwall", "corner"):
@@ -536,6 +568,11 @@ class Overlay(QWidget):
             self._drop_to_bottom()
         self._faded = False
         self._user_hidden = False
+        if self.layout_callback is not None:
+            try:
+                self.layout_callback(self.layout_mode)
+            except Exception:
+                pass
         QTimer.singleShot(250, self._sample_ink)
         self.update()
 
@@ -596,7 +633,10 @@ class Overlay(QWidget):
         if self.layout_mode != "fullwall":
             return
         self._detach_desktop()
-        self.showFullScreen()
+        if sys.platform == "darwin":
+            self.showNormal()
+        else:
+            self.showFullScreen()
         self.setGeometry(self._screen().geometry())
         self._drop_to_bottom()
         # Keep the view-only look when the calendar opens in that state.
@@ -616,8 +656,10 @@ class Overlay(QWidget):
             # user wants the desktop icons in front, it goes one step lower,
             # just under the icon window.
             self._settle_layer()
-            if self.layout_mode == "fullwall" and not self.isFullScreen():
+            if self.layout_mode == "fullwall" and not self.isFullScreen() and sys.platform != "darwin":
                 self.showFullScreen()
+            if self.layout_mode == "fullwall" and sys.platform == "darwin":
+                self.setGeometry(self._screen().geometry())
 
     def _tick(self):
         self.now = datetime.datetime.now()
@@ -1123,7 +1165,9 @@ class Overlay(QWidget):
         if self._dragging_clock:
             new = pos - self._clock_drag_start
             self._clock_offset = [new.x(), new.y()]
-            self.cfg["clock_pos"] = self._clock_offset
+            positions = self.cfg.setdefault("clock_positions", {})
+            positions[self._clock_key()] = list(self._clock_offset)
+            self.cfg["clock_pos"] = list(self._clock_offset)
             save_config(self.cfg)
             self.update()
             return
