@@ -40,6 +40,9 @@ class FakeWindow:
     def setCanBecomeMainWindow_(self, value):
         self.main = value
 
+    def setHidesOnDeactivate_(self, value):
+        calls.append(("setHidesOnDeactivate", value))
+
 
 FAKE_WINDOW = FakeWindow()
 
@@ -131,7 +134,8 @@ try:
         out.append(path)
         print("saved", path, pix.width(), "x", pix.height())
 
-    print("OK" if FAKE_WINDOW.level == 0 else "WARN: desktop level not applied")
+    print("OK" if FAKE_WINDOW.level is not None and FAKE_WINDOW.level < 0
+          else "WARN: desktop level not applied")
     print("images:", "; ".join(out))
 finally:
     sys.platform = real_platform

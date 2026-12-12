@@ -5,6 +5,20 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.5.1
 
+- Edit mode no longer brings the calendar in front of your apps: it stays
+  behind them, so you can only edit it where you can actually see it.
+- macOS fixes: the calendar now really sits on the desktop (just above the
+  icons, behind every app, on every Space, out of Cmd+Tab); the desktop code
+  was written before but never called, so the calendar was a normal window
+  that could cover apps or vanish when another app was in front. "Open when
+  I sign in" now works on macOS (a LaunchAgent). The single-copy check uses
+  a real file lock, so a stale lock can no longer stop the app opening.
+- Switching between Full wallpaper and Corner no longer leaves the calendar
+  invisible. The app used to send the window to the very bottom of the
+  window stack, which after the wallpaper layer was used is *under* the
+  wallpaper. It now goes just above the desktop, always detaches from the
+  wallpaper layer when leaving Full wallpaper, and checks a moment after
+  every layout change that the calendar is really visible.
 - Follows display changes: when the resolution, scaling, taskbar size or
   monitors change, full wallpaper resizes to the new screen and the corner
   widget keeps its place relative to the screen (top-right stays top-right)

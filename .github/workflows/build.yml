@@ -89,6 +89,7 @@ jobs:
           fi
           python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" \
             --paths src --hidden-import version --collect-all certifi --collect-all tzdata \
+            --hidden-import macos.desktop --hidden-import objc --hidden-import AppKit --hidden-import Quartz --hidden-import Cocoa \
             $ICON_ARG --add-data "assets:assets" mac/main.py
       - name: Zip app
         run: cd dist && zip -r DesktopCalendar-macOS.zip "Desktop Calendar.app"

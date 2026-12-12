@@ -21,6 +21,7 @@ python3 -m PyInstaller \
   --paths src \
   --hidden-import version \
   --collect-all certifi --collect-all tzdata \
+  --hidden-import macos.desktop --hidden-import objc --hidden-import AppKit --hidden-import Quartz --hidden-import Cocoa \
   --icon assets/icon.icns \
   --add-data "assets:assets" \
   mac/main.py

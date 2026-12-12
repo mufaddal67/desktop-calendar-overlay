@@ -265,8 +265,27 @@ def _pin_bottom(msg_ptr):
         return
     wp = _WINPOS.from_address(msg.lParam)
     if not wp.flags & 0x0004:          # SWP_NOZORDER not set: a z-order change
-        wp.hwndInsertAfter = wintypes.HWND(1)   # HWND_BOTTOM
+        # Just above the desktop, never under it (that would hide it).
+        slot = _desktop_slot_cached(msg.hWnd)
+        wp.hwndInsertAfter = wintypes.HWND(slot)
         wp.flags |= 0x0010             # SWP_NOACTIVATE
+
+
+_SLOT = [0.0, 1]
+
+
+def _desktop_slot_cached(hwnd):
+    """desktop_slot(), looked up at most twice a second."""
+    now = time.time()
+    if now - _SLOT[0] > 0.5:
+        try:
+            from win.desktop_parent import desktop_slot
+            s = desktop_slot(hwnd)
+            _SLOT[1] = int(s) if s else 1
+        except Exception:
+            _SLOT[1] = 1
+        _SLOT[0] = now
+    return _SLOT[1]
 
 
 def open_link(url):
@@ -627,6 +646,20 @@ class Overlay(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        if sys.platform == "darwin":
+            # A Tool window hides whenever another app is in front on macOS.
+            self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow, True)
+
+    def _mac_level(self):
+        """macOS: desktop level, or the normal level while it must be used."""
+        if sys.platform != "darwin" or self.preview:
+            return
+        try:
+            from macos.desktop import set_level
+            set_level(self, self.layout_mode in ("corner", "fullwall")
+                      and self._desktop_only())
+        except Exception:
+            pass
 
     def _screen(self):
         screens = QApplication.screens()
@@ -694,9 +727,12 @@ class Overlay(QWidget):
 
     def _drop_to_bottom(self):
         """Send the widget behind every app at once, without a delay."""
+        if sys.platform == "darwin":
+            self._mac_level()
+            return
         if sys.platform != "win32" or self.layout_mode not in ("corner", "fullwall"):
             return
-        if not self._desktop_only() or self.edit_mode or self._dialog_open:
+        if not self._desktop_only() or self._dialog_open:
             return
         if self._dragging_window or self._press_global is not None:
             return
@@ -717,7 +753,8 @@ class Overlay(QWidget):
         except Exception:
             return
         hwnd = int(self.winId())
-        if self.layout_mode == "fullwall" and self.cfg.get("keep_icons_on_top"):
+        if (self.layout_mode == "fullwall" and self.cfg.get("keep_icons_on_top")
+                and not self.edit_mode):
             if not is_on_desktop_layer(hwnd):
                 parent_to_desktop(hwnd)
             return
@@ -729,7 +766,7 @@ class Overlay(QWidget):
         mode = self.layout_mode
         # Always check: the shell has many desktop layers, and a window that
         # stays in any of them cannot be clicked or dragged.
-        if mode != "fullwall" and (self._on_desktop or self.isVisible()):
+        if mode != "fullwall":
             self._detach_desktop()
         if mode == "fullwall":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
@@ -868,6 +905,42 @@ class Overlay(QWidget):
             except Exception:
                 pass
         QTimer.singleShot(250, self._sample_ink)
+        for _ms in (900, 2500):
+            QTimer.singleShot(_ms, self._ensure_visible)
+        self.update()
+
+    def _ensure_visible(self):
+        """After a layout switch, make sure the calendar can actually be seen.
+
+        Switching between full wallpaper and corner moves the window on and
+        off the wallpaper layer. If anything went wrong on the way (left in
+        the wallpaper layer, hidden, see-through, off screen), put it right.
+        """
+        if self.preview or self.layout_mode not in ("corner", "fullwall"):
+            return
+        if self._user_hidden:
+            return
+        if self.layout_mode == "corner":
+            if sys.platform == "win32":
+                try:
+                    from win.desktop_parent import is_on_desktop_layer
+                    if is_on_desktop_layer(int(self.winId())):
+                        self._detach_desktop()
+                except Exception:
+                    pass
+            if not self.isVisible():
+                self.show()
+            if self._anim is None or self._anim.state() != self._anim.State.Running:
+                self.setWindowOpacity(1.0)
+            self._clamp_to_screen()
+        else:
+            if not self.isVisible():
+                self.show()
+            if self.geometry() != self._wall_rect():
+                self.setGeometry(self._wall_rect())
+            if self.windowOpacity() < 0.3:
+                self.setWindowOpacity(1.0 if self.edit_mode else 0.6)
+        self._drop_to_bottom()
         self.update()
 
     def set_edit_mode(self, on):
@@ -880,8 +953,9 @@ class Overlay(QWidget):
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                                   False)
                 self.setWindowOpacity(1.0)
-                self.raise_()
-                self.activateWindow()
+                # It stays behind other apps: edits happen only where the
+                # calendar itself can be seen and clicked.
+                self._drop_to_bottom()
             else:
                 # View only: let clicks reach the desktop icons behind it, and
                 # make it a little more see-through so they show. In icon mode
@@ -896,6 +970,7 @@ class Overlay(QWidget):
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                               False)
             self.setWindowOpacity(1.0)
+        self._mac_level()
         if self.edit_mode_callback is not None:
             try:
                 self.edit_mode_callback(self.edit_mode)
@@ -905,6 +980,8 @@ class Overlay(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if sys.platform == "darwin":
+            QTimer.singleShot(0, self._mac_level)
         if self.layout_mode == "fullwall":
             QTimer.singleShot(0, self._show_fullwall)
         if self.cfg.get("fade_in", True) and not self._faded and self.layout_mode != "fullwall":
@@ -935,7 +1012,7 @@ class Overlay(QWidget):
 
     def _keep_on_desktop(self):
         """Full wall: use the wallpaper layer. Corner: stay at the bottom."""
-        if not self._desktop_only() or self.edit_mode or self._user_hidden:
+        if not self._desktop_only() or self._user_hidden:
             return
         if not self.isVisible():
             return
@@ -1855,8 +1932,7 @@ class Overlay(QWidget):
     def _pinned_to_desktop(self):
         """True while the calendar must stay under every other window."""
         return (not self.preview and self.layout_mode in ("corner", "fullwall")
-                and self._desktop_only() and not self.edit_mode
-                and not self._dialog_open)
+                and self._desktop_only() and not self._dialog_open)
 
     def nativeEvent(self, event_type, message):
         """Windows: refuse every attempt to bring the calendar in front.

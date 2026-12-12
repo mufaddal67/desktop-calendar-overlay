@@ -173,13 +173,51 @@ def detach_from_desktop(hwnd):
     return True
 
 
+IsWindowVisible = user32.IsWindowVisible
+IsWindowVisible.argtypes = [wintypes.HWND]
+IsWindowVisible.restype = wintypes.BOOL
+
+
+def desktop_slot(own=None):
+    """The z-order handle that puts a window just above the desktop.
+
+    HWND_BOTTOM is not safe: once the shell has split the desktop into
+    WorkerW windows (it does when anything asks for the wallpaper layer), the
+    very bottom is *under* the wallpaper, and a window there is invisible.
+    Instead go right under the window that sits just above the highest
+    visible desktop window. Returns HWND_BOTTOM only if nothing is found.
+    """
+    order = []
+
+    def enum_cb(hwnd, _):
+        order.append(hwnd)
+        return True
+
+    try:
+        user32.EnumWindows(EnumWindowsProc(enum_cb), 0)   # top to bottom
+    except Exception:
+        return HWND_BOTTOM
+    own = int(own) if own else 0
+    prev = None
+    for hwnd in order:
+        if int(hwnd or 0) == own:
+            continue
+        if (_desktop_class_name(hwnd) in ("progman", "workerw")
+                and IsWindowVisible(wintypes.HWND(hwnd))):
+            return prev if prev else HWND_BOTTOM
+        prev = hwnd
+    return HWND_BOTTOM
+
+
 def keep_at_bottom(hwnd):
-    """Put the window below every normal window without activating it."""
+    """Put the window behind every app but still above the desktop."""
     if not hwnd:
         return
     try:
-        SetWindowPos(wintypes.HWND(hwnd), HWND_BOTTOM, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+        slot = desktop_slot(hwnd)
+        SetWindowPos(wintypes.HWND(hwnd),
+                     wintypes.HWND(slot) if slot != HWND_BOTTOM else HWND_BOTTOM,
+                     0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
     except Exception:
         pass
 
