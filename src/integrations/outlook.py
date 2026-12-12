@@ -274,7 +274,7 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
         "startDateTime": start.isoformat() + "T00:00:00Z",
         "endDateTime": end.isoformat() + "T00:00:00Z",
         "$select": "subject,start,end,isAllDay,isCancelled,onlineMeeting,"
-                   "onlineMeetingUrl,location,webLink,bodyPreview",
+                   "onlineMeetingUrl,location,webLink,bodyPreview,responseStatus",
         "$top": "500"})
     headers = {"Prefer": 'outlook.timezone="UTC"'}
     out = {}
@@ -283,6 +283,8 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
         for e in data.get("value", []):
             if e.get("isCancelled"):
                 continue
+            if (e.get("responseStatus") or {}).get("response") == "declined":
+                continue           # a meeting you said No to
             title = (e.get("subject") or "(event)").strip()
             link = ((e.get("onlineMeeting") or {}).get("joinUrl")
                     or e.get("onlineMeetingUrl")

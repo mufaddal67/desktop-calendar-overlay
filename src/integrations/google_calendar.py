@@ -72,6 +72,11 @@ def fetch_events(days=None, calendar_id=None, source="google", default_color=Non
     for e in events:
         if e.get("status") == "cancelled":
             continue
+        # A meeting you said No to is not on your day (Fantastical and
+        # Google's own app hide it too).
+        if any(a.get("self") and a.get("responseStatus") == "declined"
+               for a in e.get("attendees") or []):
+            continue
         start = e.get("start", {}).get("dateTime") or e.get("start", {}).get("date")
         if not start:
             continue
