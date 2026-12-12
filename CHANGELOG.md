@@ -5,6 +5,12 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.6.1
 
+- New opacity slider for the whole calendar, from solid down to 20%, at the
+  top of Settings > Appearance with the live preview following it, and a
+  "Calendar opacity" menu in the tray (menu bar on macOS) with quick steps.
+  Full wallpaper in view-only mode stays a little lighter on top of that so
+  the desktop icons show. Uses Qt window opacity, which works on Windows and
+  macOS alike.
 - Settings redesign. Switches replace tick boxes, the sidebar has icons, the
   app logo and links to What's new and the website, and every section sits in
   its own card with the title inside. Number boxes are sized to their values.

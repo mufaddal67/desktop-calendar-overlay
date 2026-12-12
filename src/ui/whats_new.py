@@ -2,6 +2,8 @@
 
 NOTES = {
     "1.6.1": [
+        "New opacity slider (Settings > Appearance, or the tray menu): make "
+        "the whole calendar more see-through so your wallpaper shows.",
         "A fresher Settings window: switches instead of tick boxes, icons in "
         "the sidebar, and each section in its own card.",
         "Calendars page: Google, iCloud, Outlook and other calendars each get "

@@ -20,6 +20,7 @@ DEFAULTS = {
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout
     "opacity": 0.38,             # glass panel strength (0 = fully transparent)
+    "calendar_opacity": 1.0,     # the whole calendar: 1 = solid, 0.2 = faint
     "show_clock": True,
     "clock_24h": True,           # False -> 12-hour clock
     "show_next_up": True,         # "Next · in 12 min" line under the calendar

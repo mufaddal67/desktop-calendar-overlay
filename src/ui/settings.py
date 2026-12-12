@@ -347,7 +347,13 @@ class CalendarPreview(QWidget):
         bp.scale(buf.width() / rect.width(), buf.height() / rect.height())
         ov.render(bp, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
         bp.end()
+        try:
+            see = max(0.2, min(1.0, float(cfg.get("calendar_opacity", 1.0))))
+        except (TypeError, ValueError):
+            see = 1.0
+        p.setOpacity(see)
         p.drawPixmap(target, buf, QRectF(buf.rect()))
+        p.setOpacity(1.0)
 
         if layout == "tray":
             # Tray only: show where it opens from.
@@ -438,7 +444,7 @@ def _color_row(color):
 NAV_ICONS = ("appearance", "placement", "clock", "calendars", "days")
 
 PAGES = (
-    ("Appearance", "Colours, glass panel and text. The preview on the right "
+    ("Appearance", "Opacity, colours, glass panel and text. The preview on the right "
                    "updates as you go."),
     ("Placement", "Where the calendar sits and how it behaves around other "
                   "windows."),
@@ -680,6 +686,7 @@ class SettingsWindow(QDialog):
         fl.setSpacing(8)
         self.lbl_state = QLabel("")
         self.lbl_state.setObjectName("StatusDot")
+        self.lbl_state.setMinimumWidth(220)
         fl.addWidget(self.lbl_state)
         fl.addStretch(1)
         self.btn_cancel = QPushButton("Cancel")
@@ -780,6 +787,32 @@ class SettingsWindow(QDialog):
 
     def _colour_tab(self):
         page, v = self._page()
+
+        see = _section("Opacity",
+                       "How solid the whole calendar is. Slide left to let "
+                       "more of your wallpaper show through it.")
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(12)
+        lo = QLabel("See-through")
+        lo.setObjectName("FieldHint")
+        hi = QLabel("Solid")
+        hi.setObjectName("FieldHint")
+        self.sl_see = QSlider(Qt.Orientation.Horizontal)
+        self.sl_see.setRange(20, 100)
+        self.sl_see.setPageStep(10)
+        self.lbl_see = QLabel("100%")
+        self.lbl_see.setObjectName("CardTitle")
+        self.lbl_see.setFixedWidth(48)
+        self.lbl_see.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.sl_see.valueChanged.connect(lambda n: self.lbl_see.setText(f"{n}%"))
+        rl.addWidget(lo)
+        rl.addWidget(self.sl_see, 1)
+        rl.addWidget(hi)
+        rl.addWidget(self.lbl_see)
+        see.body.addWidget(row)
+        v.addWidget(see)
 
         match = _section("Wallpaper matching")
         self.cb_auto_accent = Toggle("Pick colours that stand out against my wallpaper")
@@ -1275,6 +1308,9 @@ class SettingsWindow(QDialog):
             bits.append(f"{int(round(c['opacity'] * 100))}% glass")
         else:
             bits.append("no panel")
+        see = c.get("calendar_opacity", 1.0)
+        if see < 0.995:
+            bits.append(f"{int(round(see * 100))}% opacity")
         if c.get("auto_accent", True):
             bits.append("colours from your wallpaper")
         self.preview_caption.setText(" · ".join(bits).capitalize())
@@ -1299,6 +1335,11 @@ class SettingsWindow(QDialog):
             self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
             self.cb_layout.setCurrentIndex(max(0, self.cb_layout.findData(c.get("layout", "corner"))))
             self.sl_opacity.setValue(int(round(float(c.get("opacity", 0.0)) * 100)))
+            try:
+                see = float(c.get("calendar_opacity", 1.0))
+            except (TypeError, ValueError):
+                see = 1.0
+            self.sl_see.setValue(max(20, min(100, int(round(see * 100)))))
             self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
             self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
             self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
@@ -1765,6 +1806,7 @@ class SettingsWindow(QDialog):
         c["dedupe_sync"] = self.cb_dedupe.isChecked()
         c["layout"] = self.cb_layout.currentData() or "corner"
         c["opacity"] = self.sl_opacity.value() / 100.0
+        c["calendar_opacity"] = self.sl_see.value() / 100.0
         c["edge_snap"] = self.cb_edge_snap.isChecked()
         c["fade_in"] = self.cb_fade_in.isChecked()
         c["desktop_only"] = self.cb_desktop_only.isChecked()

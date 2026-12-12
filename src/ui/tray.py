@@ -29,6 +29,8 @@ LAYOUTS = (("corner", "Corner widget"), ("fullwall", "Full wallpaper"),
 VIEWS = (("month", "Month"), ("week", "Week"))
 STRENGTHS = ((0.0, "Off"), (0.2, "Light (20%)"), (0.38, "Medium (38%)"),
              (0.55, "Strong (55%)"), (0.75, "Solid (75%)"))
+OPACITIES = ((1.0, "Solid (100%)"), (0.85, "85%"), (0.7, "70%"),
+             (0.55, "55%"), (0.4, "Faint (40%)"))
 
 
 def tray_icon(accent=DEFAULT_ACCENT, day=None):
@@ -278,6 +280,9 @@ class TrayController(QObject):
                                         lambda v: self.set_view(v))
         _, self.strength_acts = self._radio(m, "Glass panel", STRENGTHS,
                                             lambda v: self.set_strength(v))
+        _, self.opacity_acts = self._radio(
+            m, "Calendar opacity", OPACITIES,
+            lambda v: self.change(calendar_opacity=v))
         fonts = [(f, "System default" if f == "System" else f)
                  for f in self.ov.cfg.get("fonts", ["Limelight", "System"])]
         self.font_menu, self.font_acts = self._radio(
@@ -322,6 +327,13 @@ class TrayController(QObject):
         nearest = min(self.strength_acts, key=lambda v: abs(v - strength))
         for value, act in self.strength_acts.items():
             act.setChecked(value == nearest)
+        try:
+            see = float(cfg.get("calendar_opacity", 1.0))
+        except (TypeError, ValueError):
+            see = 1.0
+        near = min(self.opacity_acts, key=lambda v: abs(v - see))
+        for value, act in self.opacity_acts.items():
+            act.setChecked(value == near)
         font = cfg.get("font_family", "Limelight")
         if font not in self.font_acts:
             act = QAction(font, self.font_menu)
