@@ -1,6 +1,20 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.0": [
+        "Sign in with Outlook, Hotmail or Microsoft 365 in Settings > "
+        "Calendars: no setup needed any more.",
+        "Gentle reminders: a quiet heads-up 30 minutes before, a reminder "
+        "just before, and one evening note about tomorrow (Settings > Clock).",
+        "Online meetings get a Join Now button on the calendar 10 minutes "
+        "before they start, and keep it until they end.",
+        "In the evening, once today is done, the calendar shows tomorrow's "
+        "first event.",
+        "iCloud (Apple) calendars sign in and sync properly now.",
+        "Events in two calendars (for example Outlook and a shared link) no "
+        "longer disappear when you turn one of them off.",
+        "Your tasks are saved more safely while a sync runs.",
+    ],
     "1.5.1": [
         "Edit mode no longer puts the calendar over your apps.",
         "macOS: the calendar stays on the desktop, and it can open at sign-in.",

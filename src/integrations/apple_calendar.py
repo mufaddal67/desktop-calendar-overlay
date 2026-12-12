@@ -3,25 +3,45 @@
 Apple does not offer a simple OAuth flow for third-party desktop apps, so the
 user signs in with an Apple ID and an app-specific password. The password is
 created at https://account.apple.com after turning on two-factor authentication.
+
+iCloud answers with XML that uses default namespaces (``<response>`` rather
+than ``<d:response>``) and sends each account to its own server
+(``pNN-caldav.icloud.com``), so replies are read with a real XML parser and
+every href is resolved against the URL it came from.
 """
 import base64
 import datetime
-import re
-import ssl
-import urllib.request
 import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+BASE_URL = "https://caldav.icloud.com/"
+
+DAV = "{DAV:}"
+CAL = "{urn:ietf:params:xml:ns:caldav}"
+APPLE = "{http://apple.com/ns/ical/}"
+
+# Same window as the other calendar types.
+PAST_DAYS = 60
+FUTURE_DAYS = 366
 
 
 def _ssl_context():
     from net import ssl_context
     return ssl_context()
 
-BASE_URL = "https://caldav.icloud.com/"
+
+def clean_password(pwd):
+    """App-specific passwords are often pasted with spaces or line breaks."""
+    return "".join((pwd or "").split())
 
 
-def _request(url, username, password, method="GET", body=None, depth=None):
+def _request(url, username, password, method="GET", body=None, depth=None,
+             _hops=0):
     req = urllib.request.Request(url, data=body, method=method)
-    token = base64.b64encode((username + ":" + password).encode()).decode()
+    token = base64.b64encode((username + ":" + clean_password(password))
+                             .encode()).decode()
     req.add_header("Authorization", "Basic " + token)
     req.add_header("Content-Type", "application/xml; charset=utf-8")
     if depth is not None:
@@ -29,113 +49,121 @@ def _request(url, username, password, method="GET", body=None, depth=None):
     try:
         with urllib.request.urlopen(req, timeout=30,
                                     context=_ssl_context()) as r:
-            return r.status, r.read().decode("utf-8", errors="ignore")
+            return r.geturl(), r.read()
     except urllib.error.HTTPError as e:
-        try:
-            text = e.read().decode("utf-8", errors="ignore")
-        except Exception:
-            text = ""
-        raise RuntimeError(f"HTTP {e.code}: {text[:200]}")
+        # urllib only follows redirects for GET, CalDAV uses PROPFIND/REPORT.
+        loc = e.headers.get("Location") if e.headers else None
+        if e.code in (301, 302, 307, 308) and loc and _hops < 5:
+            return _request(urllib.parse.urljoin(url, loc), username, password,
+                            method, body, depth, _hops + 1)
+        if e.code == 401:
+            raise RuntimeError(
+                "Apple rejected the sign-in. Use your Apple ID email and an "
+                "app-specific password from account.apple.com, not your "
+                "normal Apple password.")
+        if e.code == 403:
+            raise RuntimeError("Apple refused access to this calendar (403).")
+        if e.code == 404:
+            raise RuntimeError("This Apple calendar no longer exists (404).")
+        raise RuntimeError(f"Apple calendar error {e.code}")
 
 
-def _propfind(url, username, password, body, depth=0):
-    return _request(url, username, password, method="PROPFIND", body=body.encode(),
-                    depth=depth)
+def _xml(data):
+    try:
+        return ET.fromstring(data)
+    except ET.ParseError:
+        raise RuntimeError("Apple sent a reply the app could not read.")
 
 
-def _current_principal(url, username, password):
+def _propfind(url, username, password, props, depth=0):
     body = ('<?xml version="1.0" encoding="utf-8"?>'
-            '<d:propfind xmlns:d="DAV:">'
-            '<d:prop><d:current-user-principal/></d:prop>'
-            '</d:propfind>')
-    status, text = _propfind(url, username, password, body, depth=0)
-    m = re.search(r"<[^>]*current-user-principal[^>]*>.*?<[^>]*href[^>]*>([^<]+)</[^>]*href>", text, re.S)
-    if not m:
-        # fallback: any href inside
-        m = re.search(r"<d:href>([^<]+)</d:href>", text)
-    if not m:
-        raise RuntimeError("Could not find the Apple account principal.")
-    href = m.group(1).strip()
-    if href.startswith("http"):
-        return href
-    return url.rstrip("/") + "/" + href.lstrip("/")
+            '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"'
+            ' xmlns:a="http://apple.com/ns/ical/"><d:prop>' + props +
+            '</d:prop></d:propfind>')
+    final_url, data = _request(url, username, password, "PROPFIND",
+                               body.encode(), depth)
+    return final_url, _xml(data)
 
 
-def _calendar_home(principal_url, username, password):
-    body = ('<?xml version="1.0" encoding="utf-8"?>'
-            '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
-            '<d:prop><c:calendar-home-set/></d:prop>'
-            '</d:propfind>')
-    status, text = _propfind(principal_url, username, password, body, depth=0)
-    m = re.search(r"<[^>]*calendar-home-set[^>]*>.*?<[^>]*href[^>]*>([^<]+)</[^>]*href>", text, re.S)
-    if not m:
-        m = re.search(r"<d:href>([^<]+)</d:href>", text)
-    if not m:
-        raise RuntimeError("Could not find the Apple calendar home.")
-    href = m.group(1).strip()
-    if href.startswith("http"):
-        return href
-    base = principal_url.split("/")[0] + "//" + principal_url.split("/")[2]
-    return base + href
+def _href_in(root, prop_tag, base):
+    for el in root.iter(prop_tag):
+        href = el.find(DAV + "href")
+        if href is not None and (href.text or "").strip():
+            return urllib.parse.urljoin(base, href.text.strip())
+    return None
+
+
+def _calendar_home(username, password):
+    url, root = _propfind(BASE_URL, username, password,
+                          "<d:current-user-principal/>")
+    principal = _href_in(root, DAV + "current-user-principal", url)
+    if not principal:
+        raise RuntimeError("Could not find the Apple account.")
+    url, root = _propfind(principal, username, password,
+                          "<c:calendar-home-set/>")
+    home = _href_in(root, CAL + "calendar-home-set", url)
+    if not home:
+        raise RuntimeError("Could not find the Apple calendars.")
+    return home
+
+
+def _color(text):
+    """Apple colours look like #RRGGBBAA; keep #RRGGBB."""
+    t = (text or "").strip()
+    if t.startswith("#") and len(t) in (7, 9):
+        return t[:7]
+    return ""
 
 
 def list_calendars(username, password):
-    """Return a list of (name, url) for the calendars on this account."""
-    principal = _current_principal(BASE_URL, username, password)
-    home = _calendar_home(principal, username, password)
-    body = ('<?xml version="1.0" encoding="utf-8"?>'
-            '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
-            '<d:prop><d:displayname/><d:resourcetype/></d:prop>'
-            '</d:propfind>')
-    status, text = _propfind(home, username, password, body, depth=1)
-    calendars = []
-    # split into response blocks
-    for block in re.findall(r"<d:response>(.*?)</d:response>", text, re.S):
-        href_m = re.search(r"<d:href>([^<]+)</d:href>", block)
-        if not href_m:
+    """[(name, url, colour)] for each event calendar on the account.
+
+    Reminders lists, the inbox/outbox and other non-event collections are
+    left out.
+    """
+    home = _calendar_home(username, password)
+    url, root = _propfind(home, username, password,
+                          "<d:displayname/><d:resourcetype/>"
+                          "<c:supported-calendar-component-set/>"
+                          "<a:calendar-color/>", depth=1)
+    out, seen = [], set()
+    for resp in root.iter(DAV + "response"):
+        href = resp.find(DAV + "href")
+        if href is None or not (href.text or "").strip():
             continue
-        href = href_m.group(1).strip()
-        if href.rstrip("/") == home.rstrip("/"):
+        cal_url = urllib.parse.urljoin(url, href.text.strip())
+        if cal_url.rstrip("/") == home.rstrip("/") or cal_url in seen:
             continue
-        if "calendar" not in block.lower():
+        rtype = resp.find(".//" + DAV + "resourcetype")
+        if rtype is None or rtype.find(CAL + "calendar") is None:
             continue
-        # must be a calendar collection
-        if "<c:calendar" not in block and "calendar" not in block:
-            continue
-        name_m = re.search(r"<d:displayname>([^<]*)</d:displayname>", block)
-        name = name_m.group(1).strip() if name_m else href.rstrip("/").split("/")[-1]
-        url = href if href.startswith("http") else (home.rstrip("/") + "/" + href.lstrip("/"))
-        # build absolute url
-        if not url.startswith("http"):
-            base = home.split("/")[0] + "//" + home.split("/")[2]
-            url = base + url
-        calendars.append((name, url))
-    # dedupe
-    seen = set()
-    out = []
-    for name, url in calendars:
-        if url in seen:
-            continue
-        seen.add(url)
-        out.append((name, url))
+        comps = resp.find(".//" + CAL + "supported-calendar-component-set")
+        if comps is not None and len(comps):
+            names = {c.get("name", "").upper() for c in comps}
+            if "VEVENT" not in names:
+                continue
+        name_el = resp.find(".//" + DAV + "displayname")
+        name = (name_el.text or "").strip() if name_el is not None else ""
+        color_el = resp.find(".//" + APPLE + "calendar-color")
+        color = _color(color_el.text if color_el is not None else "")
+        seen.add(cal_url)
+        out.append((name or "Apple Calendar", cal_url, color))
     if not out:
         raise RuntimeError("No calendars found on this Apple account.")
     return out
 
 
-def _time_range():
-    now = datetime.datetime.now()
-    start = now - datetime.timedelta(days=365 * 20)
-    end = now + datetime.timedelta(days=365 * 20)
-    def fmt(d):
-        return d.strftime("%Y%m%dT%H%M%SZ")
-    return fmt(start), fmt(end)
+def _time_range(today):
+    start = today - datetime.timedelta(days=PAST_DAYS)
+    end = today + datetime.timedelta(days=FUTURE_DAYS)
+    return start.strftime("%Y%m%dT000000Z"), end.strftime("%Y%m%dT000000Z")
 
 
 def fetch_events(username, password, calendar_url, source="apple",
-                default_color="#9ece6a"):
+                 default_color="#9ece6a", today=None):
     """Return {date_str: [event dict]} for one Apple calendar."""
-    start, end = _time_range()
+    today = today or datetime.date.today()
+    start, end = _time_range(today)
     body = ('<?xml version="1.0" encoding="utf-8"?>'
             '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">'
             '<d:prop><d:getetag/><c:calendar-data/></d:prop>'
@@ -144,20 +172,21 @@ def fetch_events(username, password, calendar_url, source="apple",
             '<c:time-range start="' + start + '" end="' + end + '"/>'
             '</c:comp-filter></c:comp-filter></c:filter>'
             '</c:calendar-query>')
-    status, text = _request(calendar_url, username, password, method="REPORT",
-                            body=body.encode(), depth=1)
-    # collect calendar-data blocks (may be CDATA or plain)
-    data_blocks = re.findall(r"<c:calendar-data[^>]*>(.*?)</c:calendar-data>",
-                             text, re.S)
-    if not data_blocks:
-        data_blocks = [text]
-    combined = "\n".join(data_blocks)
-    # unescape CDATA
-    combined = combined.replace("<![CDATA[", "").replace("]]>", "")
+    _, data = _request(calendar_url, username, password, "REPORT",
+                       body.encode(), 1)
+    root = _xml(data)
     from integrations.ics_events import events_from_text
-    if "BEGIN:VCALENDAR" not in combined:
-        combined = "BEGIN:VCALENDAR\n" + combined + "\nEND:VCALENDAR\n"
-    # CalDAV escapes the data as XML text.
-    combined = (combined.replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", '"').replace("&#13;", "").replace("&amp;", "&"))
-    return events_from_text(combined, source, default_color)
+    out = {}
+    # Each event lives in its own VCALENDAR (with its own time zones), so
+    # parse them one by one; one broken event does not lose the rest.
+    for el in root.iter(CAL + "calendar-data"):
+        text = (el.text or "").strip()
+        if "BEGIN:VCALENDAR" not in text:
+            continue
+        try:
+            evs = events_from_text(text, source, default_color, today)
+        except Exception:
+            continue
+        for day, items in (evs or {}).items():
+            out.setdefault(day, []).extend(items)
+    return out

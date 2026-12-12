@@ -128,32 +128,94 @@ class TrayController(QObject):
             return None
 
     def _check_reminders(self):
-        """A tray notice a few minutes before each timed event today."""
+        """Gentle tray notices: an early heads-up, a reminder just before,
+        and one evening note about tomorrow. Several due at once become one
+        notice, so the corner of the screen never fills up."""
         self._tooltip()
-        minutes = int(self.ov.cfg.get("remind_minutes", 5) or 0)
-        if minutes <= 0:
+        try:
+            self.ov._tasks = None
+            events = self.ov.timed_on(datetime.date.today())
+        except Exception:
             return
-        nxt = self._next_up()
-        if nxt is None:
-            return
-        at, t = nxt
+        cfg = self.ov.cfg
+        remind = max(0, int(cfg.get("remind_minutes", 5) or 0))
+        headsup = max(0, int(cfg.get("headsup_minutes", 30) or 0))
         now = datetime.datetime.now()
-        left = (at - now).total_seconds()
-        if left > minutes * 60 or left < -60:
-            return
-        key = (at.isoformat(), t.get("title", ""))
-        if key in self._reminded:
-            return
-        self._reminded.add(key)
+        soon, early = [], []
+        for start, _end, t in events:
+            left = (start - now).total_seconds()
+            key = (start.isoformat(), t.get("title", ""))
+            if remind and -60 <= left <= remind * 60:
+                if ("r",) + key not in self._reminded:
+                    self._reminded.add(("r",) + key)
+                    self._reminded.add(("h",) + key)
+                    soon.append((left, t))
+            elif headsup > remind and remind * 60 + 60 < left <= headsup * 60:
+                if ("h",) + key not in self._reminded:
+                    early.append((left, t, ("h",) + key))
+        if soon:
+            # The heads-ups wait for the next check, 30 seconds later.
+            self._remind(soon, urgent=True)
+        elif early:
+            for item in early:
+                self._reminded.add(item[2])
+            self._remind([e[:2] for e in early], urgent=False)
+        self._check_evening(now)
+
+    def _remind(self, items, urgent):
+        from ui.overlay import open_link, time_label
+        cfg = self.ov.cfg
+        left, t = items[0]
         mins = max(0, int(round(left / 60)))
-        when = "Starting now" if mins == 0 else "In {} min, at {}".format(mins, t.get("time", ""))
-        link = t.get("link")
-        if link:
-            from ui.overlay import open_link
-            self.notify(t.get("title") or "Coming up", when + ". Click to join.",
-                        lambda: open_link(link))
+        at = time_label(t.get("time"), cfg)
+        title = t.get("title") or "Coming up"
+        if urgent:
+            when = "Starting now" if mins == 0 else "In {} min, at {}".format(mins, at)
         else:
-            self.notify(t.get("title") or "Coming up", when + ".")
+            when = "At {} (in {} min)".format(at, mins)
+        if len(items) > 1:
+            more = len(items) - 1
+            when += ". Also {} more {}".format(more, "thing" if more == 1 else "things")
+        link = t.get("link")
+        if urgent and link:
+            self.notify(title, when + ". Click to join.", lambda: open_link(link))
+        else:
+            self.notify(title, when + ".")
+
+    def _check_evening(self, now):
+        """Once each evening, a short note about tomorrow, if it has plans."""
+        cfg = self.ov.cfg
+        if not cfg.get("evening_nudge", True):
+            return
+        try:
+            if not self.ov._evening(now):
+                return
+            first, count = self.ov.tomorrow_first(now)
+        except Exception:
+            return
+        today_s = now.date().isoformat()
+        if (not count or cfg.get("last_evening_nudge") == today_s
+                or getattr(self, "_evening_done", "") == today_s):
+            return
+        self._evening_done = today_s
+        cfg["last_evening_nudge"] = today_s
+        try:
+            save_config(cfg)
+        except Exception:
+            pass
+        from ui.overlay import time_label
+        if first is not None:
+            t = first[2]
+            text = "First up: {} at {}".format(
+                (t.get("title") or "event")[:60], time_label(t.get("time"), cfg))
+            if count > 1:
+                text += ", and {} more.".format(count - 1)
+            else:
+                text += "."
+        else:
+            text = "{} all-day {} planned.".format(
+                count, "item" if count == 1 else "items")
+        self.notify("Tomorrow", text)
 
     def notify(self, title, text, on_click=None):
         """A small tray notice instead of a box in the middle of the screen."""

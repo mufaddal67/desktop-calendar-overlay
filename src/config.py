@@ -24,6 +24,10 @@ DEFAULTS = {
     "clock_24h": True,           # False -> 12-hour clock
     "show_next_up": True,         # "Next · in 12 min" line under the calendar
     "remind_minutes": 5,          # tray reminder before timed events (0 = off)
+    "headsup_minutes": 30,        # earlier, quieter heads-up (0 = off)
+    "evening_nudge": True,        # evening note about tomorrow's plans
+    "evening_time": "20:00",
+    "last_evening_nudge": "",     # date the evening note was last shown
     "show_on_desktop_only": True,
     "accent": "#5b8cff",
     "text_color": "#14161b",     # clock, dates and task text

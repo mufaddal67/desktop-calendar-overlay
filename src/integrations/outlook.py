@@ -29,7 +29,7 @@ import urllib.request
 import webbrowser
 
 # The app's own registration. Empty until one is made: see README.
-CLIENT_ID = ""
+CLIENT_ID = "f62c5c13-aaed-4868-aabc-bc357b2446e3"  # public client, not a secret
 
 AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -48,16 +48,19 @@ def _ssl():
 
 
 def client_id():
-    if CLIENT_ID:
-        return CLIENT_ID
+    """The Microsoft app ID. One someone set themselves wins, so a sign-in
+    made with it keeps working; otherwise the app's own ID."""
     env = os.environ.get("CAL_MS_CLIENT_ID", "").strip()
     if env:
         return env
     try:
         from config import load
-        return str(load().get("ms_client_id") or "").strip()
+        own = str(load().get("ms_client_id") or "").strip()
+        if own:
+            return own
     except Exception:
-        return ""
+        pass
+    return CLIENT_ID
 
 
 def has_client():
@@ -195,13 +198,22 @@ def _get(url, headers=None):
     req.add_header("Authorization", "Bearer " + access_token())
     for k, v in (headers or {}).items():
         req.add_header(k, v)
-    try:
-        with urllib.request.urlopen(req, timeout=30, context=_ssl()) as r:
-            return json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            raise RuntimeError("Outlook sign-in needed")
-        raise
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=30, context=_ssl()) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise RuntimeError("Outlook sign-in needed")
+            # Microsoft throttles busy accounts; wait as asked and try again.
+            if e.code in (429, 503, 504) and attempt < 2:
+                try:
+                    wait = min(30, int(e.headers.get("Retry-After") or 5))
+                except ValueError:
+                    wait = 5
+                time.sleep(wait)
+                continue
+            raise RuntimeError(f"Outlook error {e.code}")
 
 
 def account_name():
@@ -231,6 +243,19 @@ def _local(dt_str):
     return dt.replace(tzinfo=datetime.timezone.utc).astimezone().replace(tzinfo=None)
 
 
+def _all_day_date(dt_str):
+    """The date of an all-day event's start or end.
+
+    With times asked for in UTC, Graph may move an all-day event made in
+    another time zone off midnight (a Dubai all-day event on the 13th comes
+    back as 20:00 on the 12th). Midnight means the date is as given; any other
+    time is moved to local time and rounded to the nearest midnight.
+    """
+    if dt_str[11:19] in ("", "00:00:00"):
+        return datetime.date.fromisoformat(dt_str[:10])
+    return (_local(dt_str) + datetime.timedelta(hours=12)).date()
+
+
 def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=None):
     """Return {date_str: [task]} for one Outlook calendar, repeats expanded."""
     from integrations.ics_events import meeting_link
@@ -242,7 +267,7 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
         "startDateTime": start.isoformat() + "T00:00:00Z",
         "endDateTime": end.isoformat() + "T00:00:00Z",
         "$select": "subject,start,end,isAllDay,isCancelled,onlineMeeting,"
-                   "onlineMeetingUrl,location,webLink",
+                   "onlineMeetingUrl,location,webLink,bodyPreview",
         "$top": "500"})
     headers = {"Prefer": 'outlook.timezone="UTC"'}
     out = {}
@@ -254,7 +279,8 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
             title = (e.get("subject") or "(event)").strip()
             link = ((e.get("onlineMeeting") or {}).get("joinUrl")
                     or e.get("onlineMeetingUrl")
-                    or meeting_link((e.get("location") or {}).get("displayName")))
+                    or meeting_link((e.get("location") or {}).get("displayName"),
+                                    e.get("bodyPreview")))
             s = (e.get("start") or {}).get("dateTime")
             en = (e.get("end") or {}).get("dateTime")
             if not s:
@@ -265,8 +291,8 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
                 task["link"] = link
             if e.get("isAllDay"):
                 # All-day events are dates; keep them as given.
-                d0 = datetime.date.fromisoformat(s[:10])
-                d1 = datetime.date.fromisoformat(en[:10]) if en else d0
+                d0 = _all_day_date(s)
+                d1 = _all_day_date(en) if en else d0
                 days = max(1, (d1 - d0).days)
                 for n in range(days if days <= 14 else 1):
                     out.setdefault((d0 + datetime.timedelta(days=n)).isoformat(),

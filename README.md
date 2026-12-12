@@ -262,8 +262,9 @@ come through. The token is kept in `~/.desktop_calendar_ms_token.json`.
 4. Under **API permissions**, check that `User.Read` is there and add
    **Microsoft Graph > Delegated > Calendars.Read**. No secret is needed.
 5. Put the ID in `CLIENT_ID` in `src/integrations/outlook.py` so every copy of
-   the app can sign in. Until then, the app asks for the ID the first time
-   someone presses the button (or set `CAL_MS_CLIENT_ID`).
+   the app can sign in. Official builds already have one, so people just
+   press the button. A fork can use its own ID there, or set
+   `CAL_MS_CLIENT_ID`.
 
 
 1. Change the version in `src/version.py`, for example to `1.1.0`.

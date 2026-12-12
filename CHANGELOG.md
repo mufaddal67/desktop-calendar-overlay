@@ -3,6 +3,49 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.6.0
+
+- Outlook sign-in works for everyone: the app now has its own Microsoft
+  app ID, so Outlook, Hotmail and Microsoft 365 accounts (work, school and
+  personal) can sign in with one click, on Windows and macOS.
+- Gentle reminders, all as small tray notices, never a window:
+  - An early heads-up before timed events (30 minutes by default, set it
+    or turn it off in Settings > Clock > Coming up).
+  - The reminder just before (5 minutes by default) now covers every
+    event, not only the next one; events at the same time share one notice.
+  - An evening note about tomorrow (8 pm by default): the first event and
+    how many more. It shows once per evening.
+- Join Now: online meetings (Teams, Zoom, Meet, Webex) get a Join Now
+  button on the calendar 10 minutes before they start, and it stays until
+  the meeting ends. Before that the Next line stays quiet.
+- In the evening, once today has nothing left, the Next line shows
+  tomorrow's first event in a softer colour.
+- Times in the Next line and reminders follow the 12/24-hour clock setting.
+- iCloud (Apple) calendars: sign-in and sync were rewritten. iCloud's
+  replies were not being read (it formats them differently from what the
+  old code expected), so Apple sign-in found no calendars. The app now
+  follows iCloud's redirects to your own calendar server, leaves out
+  Reminders lists, uses each calendar's own colour, accepts app-specific
+  passwords pasted with spaces, gives clearer errors, and signs in without
+  freezing Settings.
+- Several calendars together: events that are in two calendars (for
+  example Outlook and a shared link) no longer vanish for a while when one
+  of them is turned off. Outlook sync waits and retries when Microsoft
+  says it is busy.
+- Sync fixes found in testing:
+  - Ticking off a synced event (Google, Outlook, Apple, links) now stays
+    ticked after the next sync, also when the event is in two calendars.
+  - Outlook all-day events made in another time zone (common in the Gulf,
+    Asia and the Americas) no longer show a day early.
+  - Zoom, Teams or Meet links written in an Outlook event's text now get
+    the Join Now button too.
+  - Ticking, editing or deleting in a day's list while a sync runs no longer
+    changes the wrong task.
+  - Cancelled events stay hidden even when a feed can only be read simply.
+- Tasks are saved safely: a sync and a task you add at the same moment no
+  longer overwrite each other, a save is never half written, and titles
+  with emoji save on every PC.
+
 ## 1.5.1
 
 - Edit mode no longer brings the calendar in front of your apps: it stays
