@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
 from storage import dedupe_all, tasks_for
 from ui.overlay import (DayDetailDialog, ScreenEyedropper, Overlay,
-                        _swatch_icon)
+                        _swatch_icon, load_bundled_fonts)
 from integrations.apple_calendar import list_calendars as apple_list_calendars
 from ui.startup import (is_available as startup_available,
                         set_enabled as set_startup)
@@ -358,6 +358,7 @@ class SettingsWindow(QDialog):
         self.on_sync = on_sync
         self.calendars = [dict(c) for c in self.cfg.get("calendars", [])]
         self._loading = False
+        load_bundled_fonts()
         self.setWindowTitle("Desktop Calendar Settings")
         self.setMinimumSize(1040, 700)
         self.setModal(False)
@@ -376,7 +377,7 @@ class SettingsWindow(QDialog):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 20, 14, 16)
         sl.setSpacing(4)
-        title = QLabel("Desktop Calendar")
+        title = QLabel("DESKTOP CALENDAR")
         title.setObjectName("AppTitle")
         ver = QLabel("Version " + __version__)
         ver.setObjectName("AppSubtitle")
@@ -512,7 +513,7 @@ class SettingsWindow(QDialog):
         self.stack.setCurrentIndex(index)
         if self.nav.currentRow() != index:
             self.nav.setCurrentRow(index)
-        self.page_title.setText(PAGES[index][0])
+        self.page_title.setText(PAGES[index][0].upper())
         self.page_intro.setText(PAGES[index][1])
 
     # ---------- pages ----------
@@ -570,7 +571,9 @@ class SettingsWindow(QDialog):
         text = _section("Text")
         self.cb_font = QComboBox()
         for f in self.cfg.get("fonts", ["System"]):
-            self.cb_font.addItem("System default" if f == "System" else f, f)
+            label = {"System": "System default",
+                     "Limelight": "Limelight (as on the website)"}.get(f, f)
+            self.cb_font.addItem(label, f)
         text.form.addRow("Font", self.cb_font)
         self.spin_scale = QDoubleSpinBox()
         self.spin_scale.setRange(0.6, 2.0)
@@ -892,7 +895,7 @@ class SettingsWindow(QDialog):
             if self.cb_startup.isEnabled():
                 self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
             self.cb_dark_mode.setChecked(bool(c.get("dark_mode", False)))
-            f = c.get("font_family", "System")
+            f = c.get("font_family", "Limelight")
             if self.cb_font.findData(f) < 0:
                 self.cb_font.addItem(f, f)
             self.cb_font.setCurrentIndex(self.cb_font.findData(f))
@@ -1133,7 +1136,7 @@ class SettingsWindow(QDialog):
         c["view"] = self.cb_view.currentData() or "month"
         c["start_with_windows"] = self.cb_startup.isChecked()
         c["dark_mode"] = self.cb_dark_mode.isChecked()
-        c["font_family"] = self.cb_font.currentData() or "System"
+        c["font_family"] = self.cb_font.currentData() or "Limelight"
         c["font_scale"] = float(self.spin_scale.value())
         c["screen_index"] = max(0, self.cb_screen.currentIndex())
         c["gradient_enabled"] = self.cb_panel.isChecked()

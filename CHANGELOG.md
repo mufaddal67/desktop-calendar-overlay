@@ -6,7 +6,11 @@ section that matches the tag into the release page on GitHub.
 ## 1.4.0
 
 - New look: a glass panel behind the calendar, rounded day tiles, a round
-  today badge, pill-shaped tasks and the platform's modern font.
+  today badge and pill-shaped tasks.
+- Limelight, the website's title font, is now the app's default font and
+  ships with the app (assets/fonts, SIL Open Font License). With Limelight
+  the month, weekday and date line are shown in capitals; small task text
+  stays in a clean sans so it is easy to read. Settings titles use it too.
 - Colours that oppose the wallpaper: the app reads the wallpaper behind the
   calendar and uses its opposite hue for today, the date line and the outline
   of every day; text is light on dark wallpapers and dark on light ones; the

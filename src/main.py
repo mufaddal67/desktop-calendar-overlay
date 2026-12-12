@@ -92,6 +92,8 @@ def main():
         return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
+    from ui.overlay import load_bundled_fonts
+    load_bundled_fonts()
     try:
         import os as _os, sys as _sys
         _base = getattr(_sys, "_MEIPASS", _os.path.dirname(_os.path.abspath(__file__)))

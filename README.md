@@ -60,6 +60,8 @@ changes as you edit.
 - **Appearance**: match colours to the wallpaper, the glass panel (on by
   default at 38%) and its strength, a custom panel tint, accent and text
   colours, task colours, font and size, and dark mode for the Settings window.
+  The default font is Limelight, the same as the website; it ships with the
+  app (`assets/fonts`, SIL Open Font License) and shows titles in capitals.
   Click a colour for the spectrum. Right-click it to pick a colour from the
   screen with the dropper.
 - **Placement**: corner card, full wallpaper or tray only; month or week view;

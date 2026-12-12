@@ -159,7 +159,7 @@ class TrayController(QObject):
         _, self.strength_acts = self._radio(m, "Glass panel", STRENGTHS,
                                             lambda v: self.set_strength(v))
         fonts = [(f, "System default" if f == "System" else f)
-                 for f in self.ov.cfg.get("fonts", ["System"])]
+                 for f in self.ov.cfg.get("fonts", ["Limelight", "System"])]
         self.font_menu, self.font_acts = self._radio(
             m, "Font", fonts, lambda v: self.change(font_family=v))
         clock = QMenu("Clock", m)
@@ -202,7 +202,7 @@ class TrayController(QObject):
         nearest = min(self.strength_acts, key=lambda v: abs(v - strength))
         for value, act in self.strength_acts.items():
             act.setChecked(value == nearest)
-        font = cfg.get("font_family", "System")
+        font = cfg.get("font_family", "Limelight")
         if font not in self.font_acts:
             act = QAction(font, self.font_menu)
             act.setCheckable(True)

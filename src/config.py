@@ -6,14 +6,14 @@ CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar.json")
 BACKUP_PATH = CONFIG_PATH + ".bak"
 
 # Bump this when the default look changes, so old configs pick it up once.
-LOOK_VERSION = 3
+LOOK_VERSION = 4
 
 DEFAULTS = {
     "layout": "corner",          # corner | fullwall | tray
     "view": "month",             # month | week
     "start_with_windows": True,   # add the app to the Windows sign-in list
     "last_run_version": "",       # used to show the notes once after an update
-    "font_family": "System",     # "System" = the platform's modern UI font
+    "font_family": "Limelight",  # same display font as the website (bundled)
     "font_scale": 1.0,
     "clock_draggable": True,
     "clock_pos": None,           # [x, y] or None
@@ -44,8 +44,8 @@ DEFAULTS = {
     "ics_path": None,
     "ics_url": None,
     "source_colors": {"google": "#5b8cff", "ical": "#3ecf8e", "outlook": "#2ec5d3"},
-    "fonts": ["System", "Segoe UI", "Inter", "Helvetica Neue", "Georgia",
-              "Calibri", "Consolas"],
+    "fonts": ["Limelight", "System", "Segoe UI", "Inter", "Helvetica Neue",
+              "Georgia", "Calibri", "Consolas"],
 }
 
 # The old look. Only these keys are reset once, so nothing else is lost.
@@ -88,8 +88,10 @@ def _migrate_look(data):
     version = int(data.get("look_version", 0) or 0)
     if version >= LOOK_VERSION:
         return
-    if version == 2:
-        _migrate_to_glass(data)
+    if version in (2, 3):
+        if version == 2:
+            _migrate_to_glass(data)
+        _migrate_to_limelight(data)
         data["look_version"] = LOOK_VERSION
         return
     # Keep a custom accent if the user picked one; only replace the old default.
@@ -99,7 +101,21 @@ def _migrate_look(data):
             continue
         data[key] = DEFAULTS[key]
     _migrate_to_glass(data)
+    _migrate_to_limelight(data)
     data["look_version"] = LOOK_VERSION
+
+
+def _merge_fonts(data):
+    fonts = list(data.get("fonts") or [])
+    data["fonts"] = list(DEFAULTS["fonts"]) + [f for f in fonts
+                                              if f not in DEFAULTS["fonts"]]
+
+
+def _migrate_to_limelight(data):
+    """1.4: the website's Limelight font, unless the user picked another."""
+    if data.get("font_family") in (None, "", "Segoe UI", "System"):
+        data["font_family"] = "Limelight"
+    _merge_fonts(data)
 
 
 def _migrate_to_glass(data):
@@ -116,11 +132,7 @@ def _migrate_to_glass(data):
     data["gradient_enabled"] = True
     data["auto_panel"] = True
     data["auto_accent"] = True
-    if data.get("font_family") in (None, "", "Segoe UI"):
-        data["font_family"] = "System"
-    fonts = list(data.get("fonts") or [])
-    data["fonts"] = list(DEFAULTS["fonts"]) + [f for f in fonts
-                                              if f not in DEFAULTS["fonts"]]
+    _merge_fonts(data)
 
 
 def load():

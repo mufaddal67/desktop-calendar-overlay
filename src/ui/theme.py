@@ -50,6 +50,8 @@ SANS = ('"Segoe UI Variable Text", "Segoe UI", "SF Pro Text", '
         '"Helvetica Neue", "Inter", sans-serif')
 DISPLAY = ('"Segoe UI Variable Display", "Segoe UI", "SF Pro Display", '
            '"Helvetica Neue", "Inter", sans-serif')
+# Titles use Limelight, like the website (bundled in assets/fonts).
+TITLE = '"Limelight", ' + DISPLAY
 MONO = '"Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, monospace'
 
 _QSS = """
@@ -60,13 +62,13 @@ QWidget {
 }
 QDialog, QMessageBox, QProgressDialog, QInputDialog { background: @bg; }
 
-QLabel#AppTitle { font-family: @display; font-size: 17px; font-weight: 600; color: @ink; }
+QLabel#AppTitle { font-family: @title; font-size: 15px; font-weight: 400; color: @ink; letter-spacing: 0.6px; }
 QLabel#AppSubtitle { color: @muted; font-size: 12px; }
-QLabel#PageTitle { font-family: @display; font-size: 20px; font-weight: 600; color: @ink; }
+QLabel#PageTitle { font-family: @title; font-size: 20px; font-weight: 400; color: @ink; letter-spacing: 0.8px; }
 QLabel#Hint { color: @muted; font-size: 12px; }
 QLabel#TabIntro { color: @muted; font-size: 12px; }
 QLabel#FieldHint { color: @muted; font-size: 11px; }
-QLabel#DayTitle { font-family: @display; font-size: 20px; font-weight: 600; color: @ink; }
+QLabel#DayTitle { font-family: @title; font-size: 18px; font-weight: 400; color: @ink; letter-spacing: 0.6px; }
 QLabel#DaySubtitle { color: @muted; font-size: 12px; }
 QLabel#SectionTitle {
     color: @muted; font-size: 11px; font-weight: 600; letter-spacing: 0.8px;
@@ -299,6 +301,7 @@ def settings_qss(accent=DEFAULT_ACCENT, dark=False):
         "accent": a,
         "onAccent": ink_for(a),
         "display": DISPLAY,
+        "title": TITLE,
         "sans": SANS,
         "mono": MONO,
     })

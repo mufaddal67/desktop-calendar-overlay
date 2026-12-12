@@ -2,7 +2,8 @@
 
 NOTES = {
     "1.4.0": [
-        "A new, cleaner look: a glass panel, rounded days and a modern font.",
+        "A new, cleaner look: a glass panel, rounded days, and Limelight, "
+        "the same font as the website.",
         "Colours now stand out against your wallpaper: today, the date line "
         "and the outline of every day use the wallpaper's opposite colour.",
         "The calendar starts a little more solid (38% glass) so it is easy "

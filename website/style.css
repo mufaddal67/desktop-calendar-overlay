@@ -404,7 +404,7 @@ h1 em, .h2 em {
   backdrop-filter: blur(10px) saturate(1.25);
   -webkit-backdrop-filter: blur(10px) saturate(1.25);
   color: rgb(var(--ink-c));
-  font-family: "Segoe UI Variable Display", "SF Pro Display", "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: "Segoe UI Variable Text", "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
   transition: inset .55s var(--ease), width .55s var(--ease), top .55s var(--ease),
               right .55s var(--ease), padding .55s var(--ease), opacity .4s var(--ease),
@@ -527,6 +527,13 @@ h1 em, .h2 em {
   font-weight: 500;
   color: rgba(var(--ink-c), .55);
 }
+/* Limelight, in capitals, for the clock, titles and numbers, as in the app */
+.cal-clock b, .cal-clock span, .cal-top b, .cal-week span, .cd .n, .set-title, .set-nav strong {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: .04em;
+}
+.cal-top b em { font-weight: 400; }
 .cal-status i { width: 3px; height: 3px; border-radius: 50%; background: #3ecf8e; }
 
 .traybar {

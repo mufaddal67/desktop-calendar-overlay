@@ -82,7 +82,7 @@
 
     var html = '<div class="cal-clock"><b>9:41</b><span><i></i><em>' + dayName +
       '</em>&nbsp;·&nbsp;' + today + ' ' + MONTHS[month].toUpperCase() + '</span></div>';
-    html += '<div class="cal-top"><b>' + MONTHS[month] + ' <em>' + year + '</em></b>' +
+    html += '<div class="cal-top"><b>' + MONTHS[month].toUpperCase() + ' <em>' + year + '</em></b>' +
       '<span class="cal-ctrl"><span class="pill">Today</span>' +
       '<span class="rnd">&#8249;</span><span class="rnd">&#8250;</span></span></div>';
     html += '<div class="cal-week">';

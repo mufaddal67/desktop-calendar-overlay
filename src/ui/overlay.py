@@ -34,8 +34,37 @@ SYSTEM_FONTS = ("Segoe UI Variable Display", "Segoe UI Variable Text",
 _FAMILY = {}
 
 
+# Display fonts look best in capitals and only come in one weight. Small
+# text (tasks, buttons, status) uses the system sans next to them.
+DISPLAY_FONTS = {"Limelight"}
+
+
+def load_bundled_fonts():
+    """Register the fonts shipped in assets/fonts (Limelight, as on the site)."""
+    if _FAMILY.get("_loaded"):
+        return
+    _FAMILY["_loaded"] = True
+    from PyQt6.QtGui import QFontDatabase
+    here = os.path.dirname(os.path.abspath(__file__))
+    roots = [getattr(sys, "_MEIPASS", ""),
+             os.path.dirname(os.path.dirname(here)),   # repo root
+             os.path.dirname(here)]                     # src
+    for root in roots:
+        folder = os.path.join(root, "assets", "fonts") if root else ""
+        if not folder or not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            if name.lower().endswith((".ttf", ".otf")):
+                try:
+                    QFontDatabase.addApplicationFont(os.path.join(folder, name))
+                except Exception:
+                    pass
+        break
+
+
 def resolve_family(name):
     """The real font family for a setting; "System" picks a modern one."""
+    load_bundled_fonts()
     if name and name != "System":
         return name
     if "System" not in _FAMILY:
@@ -56,8 +85,34 @@ def resolve_family(name):
     return _FAMILY["System"]
 
 
+def _is_display(cfg):
+    return cfg.get("font_family", "Limelight") in DISPLAY_FONTS
+
+
+def _upper(cfg, text):
+    """Capitals with a display font like Limelight, as typed otherwise."""
+    return text.upper() if _is_display(cfg) else text
+
+
 def _font(cfg, size, weight=QFont.Weight.Normal, spacing=0.0):
-    f = QFont(resolve_family(cfg.get("font_family", "System")))
+    """The chosen font, for the clock, titles and day numbers."""
+    display = _is_display(cfg)
+    f = QFont(resolve_family(cfg.get("font_family", "Limelight")))
+    f.setPointSizeF(max(5.0, size * float(cfg.get("font_scale", 1.0) or 1.0)))
+    # A display font has one weight: a fake bold or light only smudges it.
+    f.setWeight(QFont.Weight.Normal if display else weight)
+    if spacing or display:
+        f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing,
+                           max(spacing, 0.6) if display else spacing)
+    f.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    return f
+
+
+def _body(cfg, size, weight=QFont.Weight.Normal, spacing=0.0):
+    """Small text: the chosen font, or a clean sans next to a display font."""
+    if not _is_display(cfg):
+        return _font(cfg, size, weight, spacing)
+    f = QFont(resolve_family("System"))
     f.setPointSizeF(max(5.0, size * float(cfg.get("font_scale", 1.0) or 1.0)))
     f.setWeight(weight)
     if spacing:
@@ -271,7 +326,7 @@ class DayDetailDialog(QDialog):
             nice = date_str
         head = QVBoxLayout()
         head.setSpacing(3)
-        title = QLabel(nice)
+        title = QLabel(_upper(cfg, nice))
         title.setObjectName("DayTitle")
         self.sub = QLabel("")
         self.sub.setObjectName("DaySubtitle")
@@ -903,7 +958,7 @@ class Overlay(QWidget):
         size = 28
         right = QRectF(h.right() - size, h.y() + 2, size, size)
         left = QRectF(right.x() - size - 6, right.y(), size, size)
-        fm = QFontMetricsF(_font(self.cfg, 9, QFont.Weight.DemiBold, 0.4))
+        fm = QFontMetricsF(_body(self.cfg, 9, QFont.Weight.DemiBold, 0.4))
         tw = fm.horizontalAdvance("Today") + 24
         today_r = QRectF(left.x() - 10 - tw, right.y() + 1, tw, size - 2)
         return today_r, left, right
@@ -1018,7 +1073,7 @@ class Overlay(QWidget):
         p.setPen(_ink(cfg, 250))
         p.drawText(QPointF(x, y + fm.ascent()), t)
         if suffix:
-            fs = _font(cfg, 13, QFont.Weight.Medium, 0.6)
+            fs = _body(cfg, 13, QFont.Weight.Medium, 0.6)
             p.setFont(fs)
             p.setPen(_ink(cfg, 150))
             p.drawText(QPointF(x + fm.horizontalAdvance(t) + 8,
@@ -1027,7 +1082,7 @@ class Overlay(QWidget):
         accent = _accent(cfg)
         d = self.now.strftime("%A").upper()
         rest = " · " + self.now.strftime("%d %B").lstrip("0").upper()
-        f2 = _font(cfg, 9, QFont.Weight.DemiBold, 1.6)
+        f2 = _font(cfg, 10 if _is_display(cfg) else 9, QFont.Weight.DemiBold, 1.6)
         p.setFont(f2)
         fm2 = QFontMetricsF(f2)
         ly = y + fm.ascent() + fm.descent() + 4 + fm2.ascent()
@@ -1051,7 +1106,7 @@ class Overlay(QWidget):
             p.setPen(QPen(_ink(cfg, 70 if hover else 38), 1))
             p.setBrush(_ink(cfg, 26 if hover else 12))
             p.drawEllipse(rect)
-            p.setFont(_font(cfg, 15, QFont.Weight.Medium))
+            p.setFont(_body(cfg, 15, QFont.Weight.Medium))
             p.setPen(_ink(cfg, 235))
             p.drawText(rect.adjusted(0, -2, 0, -2), Qt.AlignmentFlag.AlignCenter, glyph)
         hover = self._hover_button == "today"
@@ -1064,7 +1119,7 @@ class Overlay(QWidget):
             p.setBrush(_alpha(accent, 1.0 if hover else 0.9))
             ink = _readable_ink(accent)
         p.drawRoundedRect(today_r, today_r.height() / 2, today_r.height() / 2)
-        p.setFont(_font(cfg, 9, QFont.Weight.DemiBold, 0.4))
+        p.setFont(_body(cfg, 9, QFont.Weight.DemiBold, 0.4))
         p.setPen(ink)
         p.drawText(today_r, Qt.AlignmentFlag.AlignCenter, "Today")
 
@@ -1085,7 +1140,7 @@ class Overlay(QWidget):
     def _draw_weekdays(self, p, x0, y, cw, today_col=None):
         cfg = self.cfg
         accent = _accent(cfg)
-        p.setFont(_font(cfg, 8, QFont.Weight.DemiBold, 1.4))
+        p.setFont(_font(cfg, 8.5 if _is_display(cfg) else 8, QFont.Weight.DemiBold, 1.4))
         for i, dn in enumerate(("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")):
             cell = QRectF(x0 + i * cw, y, cw, 16)
             if i == today_col:
@@ -1129,7 +1184,7 @@ class Overlay(QWidget):
         ty_today = today()
         at_today = (self.view_year, self.view_month) == (ty_today.year, ty_today.month)
 
-        self._draw_title(p, MONTHS[self.view_month - 1], str(self.view_year))
+        self._draw_title(p, _upper(cfg, MONTHS[self.view_month - 1]), str(self.view_year))
         self._draw_nav(p, at_today)
 
         x0, y0, cw, ch = self._grid()
@@ -1137,7 +1192,7 @@ class Overlay(QWidget):
                             ty_today.weekday() if at_today else None)
 
         weeks = self._weeks()
-        ribbon_font = _font(cfg, 8 if not full else 9, QFont.Weight.Medium)
+        ribbon_font = _body(cfg, 8 if not full else 9, QFont.Weight.Medium)
         fm_r = QFontMetricsF(ribbon_font)
         gap = 2.5 if not full else 4
         radius = 9 if not full else 12
@@ -1225,7 +1280,7 @@ class Overlay(QWidget):
         cfg = self.cfg
         pad = self._pad()
         y = self.height() - pad + 2
-        f = _font(cfg, 8, QFont.Weight.Medium, 0.3)
+        f = _body(cfg, 8, QFont.Weight.Medium, 0.3)
         p.setFont(f)
         fm = QFontMetricsF(f)
         if self.sync_status:
@@ -1268,14 +1323,14 @@ class Overlay(QWidget):
         else:
             title = (f"{first.day} {MONTHS[first.month - 1][:3]} – "
                      f"{last.day} {MONTHS[last.month - 1][:3]}")
-        self._draw_title(p, title, str(last.year))
+        self._draw_title(p, _upper(cfg, title), str(last.year))
         self._draw_nav(p, at_today)
 
         x0, y0, cw, ch = self._week_grid()
         self._draw_weekdays(p, x0, y0 - 24, cw,
                             ty.weekday() if at_today else None)
 
-        ribbon = _font(cfg, 9, QFont.Weight.Medium)
+        ribbon = _body(cfg, 9, QFont.Weight.Medium)
         fm_r = QFontMetricsF(ribbon)
         for i, d in enumerate(days):
             cell = QRectF(x0 + i * cw, y0, cw, ch)
