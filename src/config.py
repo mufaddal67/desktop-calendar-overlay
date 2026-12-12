@@ -18,7 +18,7 @@ DEFAULTS = {
     "clock_draggable": True,
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout
-    "opacity": 0.0,              # paper panel strength (0 = fully transparent)
+    "opacity": 0.2,              # paper panel strength (0 = fully transparent)
     "show_clock": True,
     "clock_24h": True,           # False -> 12-hour clock
     "show_on_desktop_only": True,

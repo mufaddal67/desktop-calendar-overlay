@@ -3,6 +3,11 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.4
+
+- Calendar sync now includes events from all years.
+- The calendar starts with a 20% panel so it is visible on first launch.
+
 ## 1.3.3
 
 - Google sign-in and Settings windows can now be minimised.

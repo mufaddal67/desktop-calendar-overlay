@@ -118,8 +118,8 @@ def list_calendars(username, password):
 
 def _time_range():
     now = datetime.datetime.now()
-    start = now - datetime.timedelta(days=30)
-    end = now + datetime.timedelta(days=180)
+    start = now - datetime.timedelta(days=365 * 20)
+    end = now + datetime.timedelta(days=365 * 20)
     def fmt(d):
         return d.strftime("%Y%m%dT%H%M%SZ")
     return fmt(start), fmt(end)

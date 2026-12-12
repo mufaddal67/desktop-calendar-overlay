@@ -24,8 +24,11 @@ def list_calendars():
     return google_auth.list_calendars()
 
 
-def fetch_events(days=60, calendar_id=None, source="google", default_color=None):
-    """Return dict date_str -> list of {title, color, time, done, source}."""
+def fetch_events(days=None, calendar_id=None, source="google", default_color=None):
+    """Return dict date_str -> list of {title, color, time, done, source}.
+
+    All events are fetched, including ones years in the past and future.
+    """
     creds = google_auth.load_credentials()
     if creds is None:
         return {}
@@ -36,16 +39,26 @@ def fetch_events(days=60, calendar_id=None, source="google", default_color=None)
 
     service = build("calendar", "v3", credentials=creds, cache_discovery=False)
     now = datetime.datetime.utcnow()
-    time_min = now.isoformat() + "Z"
-    time_max = (now + datetime.timedelta(days=days)).isoformat() + "Z"
+    # A wide window covers everything a user is likely to have, past and future.
+    time_min = (now - datetime.timedelta(days=365 * 20)).isoformat() + "Z"
+    time_max = (now + datetime.timedelta(days=365 * 20)).isoformat() + "Z"
 
     if calendar_id is None:
         from config import load as load_config
         calendar_id = load_config().get("google_calendar_id", "primary")
-    events_result = service.events().list(
-        calendarId=calendar_id or "primary", timeMin=time_min, timeMax=time_max,
-        maxResults=250, singleEvents=True, orderBy="startTime").execute()
-    events = events_result.get("items", [])
+    events = []
+    page_token = None
+    while True:
+        kwargs = dict(calendarId=calendar_id or "primary", timeMin=time_min,
+                      timeMax=time_max, maxResults=2500, singleEvents=True,
+                      orderBy="startTime")
+        if page_token:
+            kwargs["pageToken"] = page_token
+        events_result = service.events().list(**kwargs).execute()
+        events.extend(events_result.get("items", []))
+        page_token = events_result.get("nextPageToken")
+        if not page_token:
+            break
 
     out = {}
     if default_color is None:
