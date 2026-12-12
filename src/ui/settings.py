@@ -148,6 +148,7 @@ class SettingsWindow(QDialog):
         self.setWindowTitle("Desktop Calendar - Settings")
         self.setMinimumSize(780, 640)
         self.setModal(False)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinimizeButtonHint)
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.setStyleSheet(settings_qss(self.cfg.get("accent", DEFAULT_ACCENT)))
 

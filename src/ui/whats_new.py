@@ -1,6 +1,9 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.3": [
+        "Google sign-in and Settings windows can now be minimised.",
+    ],
     "1.3.2": [
         "The app now has a proper icon on Windows and macOS.",
     ],

@@ -80,6 +80,7 @@ class GoogleLoginDialog(QDialog):
         self._content = None
         self.setWindowTitle("Google Calendar")
         self.setMinimumSize(600, 480)
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinimizeButtonHint)
         self.setStyleSheet(settings_qss(accent))
         self.setAcceptDrops(True)
         self.root = QVBoxLayout(self)
