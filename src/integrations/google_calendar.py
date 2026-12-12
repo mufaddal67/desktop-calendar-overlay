@@ -77,8 +77,19 @@ def fetch_events(days=None, calendar_id=None, source="google", default_color=Non
             time_str = start[11:16]
         cid = e.get("colorId")
         color = GOOGLE_COLORS.get(cid, default_color) if cid else default_color
-        out.setdefault(date_str, []).append({
-            "title": title, "color": color,
-            "time": time_str, "done": False, "source": source,
-        })
+        task = {"title": title, "color": color,
+                "time": time_str, "done": False, "source": source}
+        end = e.get("end", {}).get("dateTime") or ""
+        if "T" in end:
+            task["end"] = end[11:16]
+        link = e.get("hangoutLink") or ""
+        if not link:
+            from integrations.ics_events import meeting_link
+            entry = (e.get("conferenceData") or {}).get("entryPoints") or []
+            link = next((p.get("uri", "") for p in entry
+                         if p.get("entryPointType") == "video"), "") or meeting_link(
+                e.get("location"), e.get("description"))
+        if link:
+            task["link"] = link
+        out.setdefault(date_str, []).append(task)
     return out

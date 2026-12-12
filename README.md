@@ -189,7 +189,7 @@ and press `Sign in with Google...`:
 2. Press `Allow`. The window says that the app reads your events and cannot
    change them.
 3. Come back to the app. It adds all your calendars by itself. They sync
-   every 15 minutes from now on. To add or remove a calendar later, open the
+   every 5 minutes from now on. To add or remove a calendar later, open the
    same window again.
 
 The sign-in is saved at `~/.desktop_calendar_token.json`, so you do it once.

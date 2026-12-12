@@ -185,7 +185,7 @@ def main():
         win = SettingsWindow({k: v for k, v in cfg_now.items()
                               if not str(k).startswith("_")},
                              on_apply=tray.settings_applied,
-                             on_sync=ov._sync_all)
+                             on_sync=ov._sync_all, live=ov)
         win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         settings_win = win
         tray.settings_window = win

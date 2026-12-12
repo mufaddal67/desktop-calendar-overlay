@@ -3,10 +3,11 @@
 The preview on the right is the real calendar, drawn by the same code as the
 desktop widget, on top of your own wallpaper, at the place it sits on screen.
 """
+import datetime
 import os
 import sys
 
-from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, pyqtSignal
+from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, QTimer, pyqtSignal
 from PyQt6.QtGui import (QColor, QPainter, QPainterPath, QPixmap, QRegion,
                          QLinearGradient, QRadialGradient, QPen, QFont)
 from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout,
@@ -122,13 +123,23 @@ class CalendarPreview(QWidget):
     you see here is what appears on the desktop.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, live=None):
         super().__init__(parent)
         self.cfg = {}
+        # The calendar running on the desktop, if any. Its live state (the
+        # clock, sync status, where it was dragged, the colours it read from
+        # the screen) is copied so the preview shows exactly the same thing.
+        self.live = live
         self._ov = Overlay(desktop_mode=False, preview=True)
         self._desk = None
         self._desk_key = None
+        self._pal = None
+        self._pal_key = None
         self.setMinimumSize(300, 360)
+        # Tick with the real clock, so the preview never shows a stale time.
+        self._clock = QTimer(self)
+        self._clock.timeout.connect(self.update)
+        self._clock.start(15000)
 
     def set_config(self, cfg):
         self.cfg = dict(cfg)
@@ -189,6 +200,20 @@ class CalendarPreview(QWidget):
         self._desk, self._desk_key = pm, key
         return pm
 
+    def _live_matches(self):
+        """True when the desktop calendar has the layout and view shown here."""
+        ov = self.live
+        if ov is None:
+            return False
+        try:
+            return (ov.layout_mode == self.cfg.get("layout", "corner")
+                    and ov.cfg.get("view", "month") == self.cfg.get("view", "month")
+                    and int(ov.cfg.get("screen_index", 0) or 0)
+                    == int(self.cfg.get("screen_index", 0) or 0))
+        except RuntimeError:
+            self.live = None
+            return False
+
     def _widget_rect(self, geo, avail):
         """Where the calendar sits on the screen, like Overlay._apply_layout."""
         layout = self.cfg.get("layout", "corner")
@@ -196,6 +221,11 @@ class CalendarPreview(QWidget):
             return QRect(0, 0, geo.width(), geo.height())
         w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)
         pos = self.cfg.get("window_pos")
+        if (layout == "corner" and pos and self._live_matches()
+                and self.live.isVisible()):
+            # It may have been dragged since the settings were loaded.
+            g = self.live.frameGeometry()
+            pos = [g.x(), g.y()]
         if layout == "corner" and isinstance(pos, (list, tuple)) and len(pos) == 2:
             x, y = int(pos[0]) - geo.x(), int(pos[1]) - geo.y()
         else:
@@ -204,18 +234,29 @@ class CalendarPreview(QWidget):
         y = max(0, min(y, geo.height() - h))
         return QRect(x, y, w, h)
 
-    def _palette(self, desk, rect):
-        from ui.wallpaper import palette_from_colors
-        img = desk.toImage()
-        colors = []
-        for j in range(9):
-            for i in range(11):
-                x = int(rect.x() + (i + 0.5) * rect.width() / 11)
-                y = int(rect.y() + (j + 0.5) * rect.height() / 9)
-                if 0 <= x < img.width() and 0 <= y < img.height():
-                    c = img.pixelColor(x, y)
-                    colors.append((c.red(), c.green(), c.blue()))
-        return palette_from_colors(colors)
+    def _palette(self, screen, geo, rect):
+        """The colours the desktop calendar picks at this spot.
+
+        Uses the same reading as the desktop widget (wallpaper.analyze), not
+        the stand-in picture drawn when no wallpaper file can be read, so both
+        land on the same colours. When the desktop calendar sits right here,
+        its own live reading wins.
+        """
+        glob = QRect(rect).translated(geo.topLeft())
+        if self._live_matches():
+            live = self.live.cfg
+            if self.live.frameGeometry() == glob and live.get("_auto_ink"):
+                return {"dark": live.get("_auto_dark"), "ink": live.get("_auto_ink"),
+                        "accent": live.get("_auto_accent"), "tint": live.get("_auto_tint")}
+        key = (glob.x(), glob.y(), glob.width(), glob.height(), self._desk_key)
+        if self._pal_key != key:
+            try:
+                from ui.wallpaper import analyze
+                self._pal = analyze(glob, screen)
+            except Exception:
+                self._pal = None
+            self._pal_key = key
+        return self._pal
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -256,7 +297,7 @@ class CalendarPreview(QWidget):
         p.drawPixmap(area, desk, src)
 
         cfg = dict(self.cfg)
-        pal = self._palette(desk, rect)
+        pal = self._palette(screen, geo, rect)
         if pal:
             cfg.update({"_auto_dark": pal["dark"], "_auto_ink": pal["ink"],
                         "_auto_accent": pal["accent"], "_auto_tint": pal["tint"]})
@@ -264,6 +305,13 @@ class CalendarPreview(QWidget):
         ov.cfg = cfg
         ov.layout_mode = "fullwall" if layout == "fullwall" else "corner"
         ov._clock_offset = ov._clock_offset_for(ov.layout_mode, cfg.get("view", "month"))
+        ov.now = datetime.datetime.now()
+        ov.sync_status = ""
+        if self._live_matches():
+            ov.sync_status = self.live.sync_status or ""
+            # Same saved clock spots: use where the clock is right now.
+            if self.live.cfg.get("clock_positions") == cfg.get("clock_positions"):
+                ov._clock_offset = list(self.live._clock_offset)
         ov.resize(rect.width(), rect.height())
         ov._tasks = None
         ov.go_to_today()
@@ -351,8 +399,9 @@ PAGES = (
 
 
 class SettingsWindow(QDialog):
-    def __init__(self, cfg=None, on_apply=None, on_sync=None, parent=None):
+    def __init__(self, cfg=None, on_apply=None, on_sync=None, parent=None, live=None):
         super().__init__(parent)
+        self.live = live
         self.cfg = dict(cfg or load_config())
         self.on_apply = on_apply
         self.on_sync = on_sync
@@ -422,7 +471,7 @@ class SettingsWindow(QDialog):
         cap = QLabel("LIVE PREVIEW")
         cap.setObjectName("SectionTitle")
         pl.addWidget(cap)
-        self.preview = CalendarPreview()
+        self.preview = CalendarPreview(live=live)
         pl.addWidget(self.preview, 1)
         self.preview_caption = QLabel("")
         self.preview_caption.setObjectName("PreviewCaption")
@@ -603,6 +652,10 @@ class SettingsWindow(QDialog):
         self.cb_view.addItem("Month", "month")
         self.cb_view.addItem("Week", "week")
         place.form.addRow("View", self.cb_view)
+        self.cb_week_start = QComboBox()
+        self.cb_week_start.addItem("Monday", "monday")
+        self.cb_week_start.addItem("Sunday", "sunday")
+        place.form.addRow("Week starts on", self.cb_week_start)
         self.cb_screen = QComboBox()
         for i, s in enumerate(QApplication.screens()):
             self.cb_screen.addItem(
@@ -658,6 +711,18 @@ class SettingsWindow(QDialog):
         rl.addStretch(1)
         clock.form.addRow(row)
         v.addWidget(clock)
+
+        upcoming = _section("Coming up")
+        self.cb_next_up = QCheckBox("Show what is next today at the bottom of the calendar")
+        upcoming.form.addRow(self.cb_next_up)
+        self.spin_remind = QSpinBox()
+        self.spin_remind.setRange(0, 120)
+        self.spin_remind.setSuffix(" min before")
+        self.spin_remind.setSpecialValueText("Off")
+        upcoming.form.addRow("Remind me", self.spin_remind)
+        upcoming.form.addRow(_heading("Reminders appear as a small notice from the "
+                                      "tray icon. Click it to join an online meeting."))
+        v.addWidget(upcoming)
 
         months = _section("Moving around")
         months.form.addRow(_heading("Use the round arrows next to the month, or "
@@ -882,6 +947,8 @@ class SettingsWindow(QDialog):
             c = self.cfg
             self.cb_show_clock.setChecked(bool(c.get("show_clock", True)))
             self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
+            self.cb_next_up.setChecked(bool(c.get("show_next_up", True)))
+            self.spin_remind.setValue(int(c.get("remind_minutes", 5) or 0))
             self.cb_clock_drag.setChecked(bool(c.get("clock_draggable", True)))
             self.spin_interval.setValue(int(c.get("sync_interval_minutes", 5)))
             self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
@@ -892,6 +959,8 @@ class SettingsWindow(QDialog):
             self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
             self.cb_icons_on_top.setChecked(bool(c.get("keep_icons_on_top", False)))
             self.cb_view.setCurrentIndex(max(0, self.cb_view.findData(c.get("view", "month"))))
+            self.cb_week_start.setCurrentIndex(
+                max(0, self.cb_week_start.findData(c.get("week_start", "monday"))))
             if self.cb_startup.isEnabled():
                 self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
             self.cb_dark_mode.setChecked(bool(c.get("dark_mode", False)))
@@ -1124,6 +1193,8 @@ class SettingsWindow(QDialog):
         c = dict(self.cfg)
         c["show_clock"] = self.cb_show_clock.isChecked()
         c["clock_24h"] = self.cb_clock_24h.isChecked()
+        c["show_next_up"] = self.cb_next_up.isChecked()
+        c["remind_minutes"] = int(self.spin_remind.value())
         c["clock_draggable"] = self.cb_clock_drag.isChecked()
         c["sync_interval_minutes"] = int(self.spin_interval.value())
         c["dedupe_sync"] = self.cb_dedupe.isChecked()
@@ -1134,6 +1205,7 @@ class SettingsWindow(QDialog):
         c["desktop_only"] = self.cb_desktop_only.isChecked()
         c["keep_icons_on_top"] = self.cb_icons_on_top.isChecked()
         c["view"] = self.cb_view.currentData() or "month"
+        c["week_start"] = self.cb_week_start.currentData() or "monday"
         c["start_with_windows"] = self.cb_startup.isChecked()
         c["dark_mode"] = self.cb_dark_mode.isChecked()
         c["font_family"] = self.cb_font.currentData() or "Limelight"

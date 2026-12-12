@@ -11,6 +11,7 @@ LOOK_VERSION = 4
 DEFAULTS = {
     "layout": "corner",          # corner | fullwall | tray
     "view": "month",             # month | week
+    "week_start": "monday",      # monday | sunday
     "start_with_windows": True,   # add the app to the Windows sign-in list
     "last_run_version": "",       # used to show the notes once after an update
     "font_family": "Limelight",  # same display font as the website (bundled)
@@ -21,6 +22,8 @@ DEFAULTS = {
     "opacity": 0.38,             # glass panel strength (0 = fully transparent)
     "show_clock": True,
     "clock_24h": True,           # False -> 12-hour clock
+    "show_next_up": True,         # "Next · in 12 min" line under the calendar
+    "remind_minutes": 5,          # tray reminder before timed events (0 = off)
     "show_on_desktop_only": True,
     "accent": "#5b8cff",
     "text_color": "#14161b",     # clock, dates and task text

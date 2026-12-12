@@ -1,6 +1,15 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.5.0": [
+        "A 'Next' line shows what is coming up today, with a Join button "
+        "for online meetings.",
+        "Reminders a few minutes before each event (Settings > Clock).",
+        "Weeks can start on Sunday (Settings > Placement).",
+        "Repeating events from Outlook and iCloud links now show on every "
+        "day, at the right local time.",
+        "The Settings preview now matches the desktop calendar exactly.",
+    ],
     "1.4.0": [
         "A new, cleaner look: a glass panel, rounded days, and Limelight, "
         "the same font as the website.",

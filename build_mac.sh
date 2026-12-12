@@ -20,7 +20,7 @@ python3 -m PyInstaller \
   --name "Desktop Calendar" \
   --paths src \
   --hidden-import version \
-  --collect-all certifi \
+  --collect-all certifi --collect-all tzdata \
   --icon assets/icon.icns \
   --add-data "assets:assets" \
   mac/main.py
