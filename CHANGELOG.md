@@ -3,6 +3,31 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.5.1
+
+- Follows display changes: when the resolution, scaling, taskbar size or
+  monitors change, full wallpaper resizes to the new screen and the corner
+  widget keeps its place relative to the screen (top-right stays top-right)
+  while staying fully visible. Wallpaper colours are read again.
+- The calendar never comes in front of other apps any more. On Windows every
+  attempt to raise it (clicking it, Win+D, Alt+Tab, an app closing, a click
+  on the tray icon) is turned into "stay at the bottom", so it only shows on
+  the desktop. The tray click no longer brings it to the front for 20
+  seconds. Edit mode and the Tray-only layout still come forward on purpose.
+- Fixed updates failing with "CERTIFICATE_VERIFY_FAILED: unable to get
+  issuer certificate" on some PCs (often antivirus or a company network that
+  checks HTTPS). The app now verifies downloads the way Windows and macOS do
+  (truststore), for updates and calendar sync alike, and shows a real
+  progress bar. If a download is still blocked, it offers to open the
+  download page in the browser. Copies older than 1.5.1 need one manual
+  install of DesktopCalendar-Setup.exe from the website to get this fix.
+- Full wallpaper no longer covers the taskbar: it fills the screen's work
+  area, so the taskbar (and the macOS dock) stays visible and usable.
+- Switching the corner widget to the wider week view, or moving it to
+  another screen, slides it back so the whole calendar stays on screen.
+- The clock can no longer be dragged off screen: every edge stays inside the
+  calendar, and an old off-screen position is pulled back in.
+
 ## 1.5.0
 
 - Add Google Calendar without signing in: Settings > Calendars > "Add Google

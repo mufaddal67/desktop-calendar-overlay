@@ -7,28 +7,10 @@ import urllib.error
 
 
 def _ssl_context():
-    """Build an SSL context that can verify GitHub's certificate.
+    """Verifying SSL context that trusts what Windows / macOS trusts."""
+    from net import ssl_context
+    return ssl_context()
 
-    Try certifi first (its bundle ships with the app), then the system
-    store, then an unverified context as a last resort so a missing
-    certificate bundle never breaks the check.
-    """
-    # certifi
-    try:
-        import certifi
-        ca = certifi.where()
-        if ca and os.path.exists(ca):
-            return ssl.create_default_context(cafile=ca)
-    except Exception:
-        pass
-    # system store
-    try:
-        ctx = ssl.create_default_context()
-        # Make sure it can actually verify; if not, fall through.
-        return ctx
-    except Exception:
-        pass
-    return ssl._create_unverified_context()
 
 from PyQt6.QtCore import QThread, pyqtSignal, QUrl
 from PyQt6.QtGui import QDesktopServices
