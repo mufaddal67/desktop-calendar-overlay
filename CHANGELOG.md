@@ -3,6 +3,13 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.2.7
+
+- Colour options are now only in Settings, not the tray menu, on Windows and
+  macOS.
+- Settings shows a live preview of the calendar that updates as you change
+  options.
+
 ## 1.2.6
 
 - macOS no longer asks for screen recording permission at start-up. The app

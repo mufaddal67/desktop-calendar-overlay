@@ -1,6 +1,10 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.2.7": [
+        "Colour options live in Settings now, not the tray menu.",
+        "Settings has a live preview that updates as you change options.",
+    ],
     "1.2.6": [
         "macOS no longer asks for screen recording at start.",
         "The chosen layout is ticked in the tray menu and stays until you "

@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout,
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
 from storage import dedupe_all, tasks_for
-from ui.overlay import DayDetailDialog, ScreenEyedropper
+from ui.overlay import DayDetailDialog, ScreenEyedropper, Overlay
 from ui.startup import (is_available as startup_available,
                         is_enabled as startup_enabled,
                         set_enabled as set_startup)
@@ -201,6 +201,18 @@ class SettingsWindow(QDialog):
         self.nav.currentRowChanged.connect(self.show_page)
         self.show_page(0)
         self._capitalise_labels()
+
+        # Live preview of the calendar with the current settings.
+        preview_box = QGroupBox("Preview")
+        preview_layout = QVBoxLayout(preview_box)
+        preview_layout.setContentsMargins(10, 8, 10, 8)
+        self.preview_frame = QFrame()
+        self.preview_frame.setFixedSize(420, 210)
+        self.preview_frame.setStyleSheet(
+            "background:#17160f; border:1px solid rgba(23,22,15,0.25);"
+            "border-radius:8px;")
+        preview_layout.addWidget(self.preview_frame, 0, Qt.AlignmentFlag.AlignCenter)
+        root.addWidget(preview_box)
 
         buttons = QDialogButtonBox()
         self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -587,6 +599,88 @@ class SettingsWindow(QDialog):
         for w in (self.sl_opacity, self.lbl_opacity, self.sw_start, self.sw_end):
             w.setEnabled(on)
 
+    # ---------- live preview ----------
+    def _init_preview(self):
+        if getattr(self, "_preview_ov", None) is not None:
+            return
+        try:
+            preview_cfg = dict(self.cfg)
+            preview_cfg["layout"] = "corner"
+            ov = Overlay(desktop_mode=False)
+            ov.hide()
+            ov.setParent(self.preview_frame)
+            ov.layout_mode = "corner"
+            ov.cfg = preview_cfg
+            try:
+                ov._timer.stop()
+                ov._desk_timer.stop()
+                ov._sync_timer.stop()
+            except Exception:
+                pass
+            ov.setGeometry(0, 0, self.preview_frame.width(),
+                           self.preview_frame.height())
+            ov.show()
+            self._preview_ov = ov
+        except Exception:
+            self._preview_ov = None
+
+    def _wire_preview(self):
+        signals = []
+        for w in (self.cb_layout, self.cb_view, self.cb_screen,
+                  self.cb_desktop_only, self.cb_edge_snap, self.cb_fade_in,
+                  self.cb_startup, self.cb_icons_on_top, self.cb_show_clock,
+                  self.cb_clock_24h, self.cb_clock_drag, self.cb_dedupe,
+                  self.cb_panel, self.cb_auto_text, self.cb_font):
+            try:
+                w.currentIndexChanged.connect(self._update_preview)
+            except Exception:
+                pass
+            try:
+                w.toggled.connect(self._update_preview)
+            except Exception:
+                pass
+            try:
+                w.currentTextChanged.connect(self._update_preview)
+            except Exception:
+                pass
+        for w in (self.sl_opacity,):
+            try:
+                w.valueChanged.connect(self._update_preview)
+            except Exception:
+                pass
+        for w in (self.spin_interval, self.spin_scale):
+            try:
+                w.valueChanged.connect(self._update_preview)
+            except Exception:
+                pass
+        for w in (self.sw_start, self.sw_end, self.sw_text, self.sw_accent,
+                  self.sw_cal):
+            try:
+                w.changed.connect(self._update_preview)
+            except Exception:
+                pass
+        try:
+            self.ed_palette.textChanged.connect(self._update_preview)
+        except Exception:
+            pass
+
+    def _update_preview(self):
+        ov = getattr(self, "_preview_ov", None)
+        if ov is None:
+            return
+        try:
+            c = self.collect()
+            ov.cfg = c
+            ov.layout_mode = c.get("layout", "corner")
+            ov._clock_offset = ov._clock_offset_for(
+                ov.layout_mode, c.get("view", "month"))
+            ov.resize(self.preview_frame.width(), self.preview_frame.height())
+            ov.setGeometry(0, 0, self.preview_frame.width(),
+                           self.preview_frame.height())
+            ov.update()
+        except Exception:
+            pass
+
     # ---------- load current values ----------
     def load_values(self):
         c = self.cfg
@@ -628,6 +722,9 @@ class SettingsWindow(QDialog):
         super().showEvent(event)
         self.load_values()
         apply_dark_title_bar(self)
+        self._init_preview()
+        self._wire_preview()
+        self._update_preview()
 
     # ---------- calendars list ----------
     def _reload_cals(self):
