@@ -130,7 +130,9 @@ def main():
     load_bundled_fonts()
     try:
         import os as _os, sys as _sys
-        _base = getattr(_sys, "_MEIPASS", _os.path.dirname(_os.path.abspath(__file__)))
+        # Built app: next to the bundle. From source: the repo's assets.
+        _base = getattr(_sys, "_MEIPASS",
+                        _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
         _icon = _os.path.join(_base, "assets", "icon.png")
         if _os.path.exists(_icon):
             from PyQt6.QtGui import QIcon

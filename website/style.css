@@ -975,6 +975,7 @@ h1 em, .h2 em {
 .set-row .slider { width: 54px; margin-left: auto; background: #e3e6eb; }
 .set-row .slider i { background: var(--app-accent); }
 .set-val { font-size: .52rem; color: #646b78; width: 20px; text-align: right; }
+.set-row .switch.on { background: var(--app-accent); }
 .check { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; border: 1px solid rgba(17, 19, 24, .22); position: relative; }
 .check.on { background: var(--app-accent); border-color: var(--app-accent); }
 .check.on::after { content: ""; position: absolute; left: 3.5px; top: 1px; width: 2.5px; height: 5px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
