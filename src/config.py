@@ -6,26 +6,28 @@ CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar.json")
 BACKUP_PATH = CONFIG_PATH + ".bak"
 
 # Bump this when the default look changes, so old configs pick it up once.
-LOOK_VERSION = 2
+LOOK_VERSION = 3
 
 DEFAULTS = {
     "layout": "corner",          # corner | fullwall | tray
     "view": "month",             # month | week
     "start_with_windows": True,   # add the app to the Windows sign-in list
     "last_run_version": "",       # used to show the notes once after an update
-    "font_family": "Segoe UI",
+    "font_family": "System",     # "System" = the platform's modern UI font
     "font_scale": 1.0,
     "clock_draggable": True,
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout
-    "opacity": 0.2,              # paper panel strength (0 = fully transparent)
+    "opacity": 0.38,             # glass panel strength (0 = fully transparent)
     "show_clock": True,
     "clock_24h": True,           # False -> 12-hour clock
     "show_on_desktop_only": True,
-    "accent": "#c1442e",
-    "text_color": "#1c1a17",     # clock, dates and task text
+    "accent": "#5b8cff",
+    "text_color": "#14161b",     # clock, dates and task text
     "auto_text": True,            # follow the wallpaper, until the user picks
-    "gradient_enabled": False,   # no panel until the user asks for one
+    "auto_accent": True,          # accent and day outlines oppose the wallpaper
+    "gradient_enabled": True,    # glass panel behind the calendar
+    "auto_panel": True,           # panel tint follows the wallpaper
     "gradient_start": "#f3efe6",
     "gradient_end": "#e3dccb",
     "edge_snap": True,
@@ -37,12 +39,13 @@ DEFAULTS = {
     "sync_interval_minutes": 5,
     "dedupe_sync": True,          # remove duplicates from many calendars
     "calendars": [],             # [{name, type, value, color, enabled}]
-    "task_colors": ["#c1442e", "#b07d2b", "#3f5d4b", "#2f4858",
-                    "#8a5a44", "#7a6a58"],
+    "task_colors": ["#5b8cff", "#ff6b6b", "#ffb547", "#3ecf8e",
+                    "#b07cff", "#2ec5d3"],
     "ics_path": None,
     "ics_url": None,
-    "source_colors": {"google": "#c1442e", "ical": "#3f5d4b", "outlook": "#2f4858"},
-    "fonts": ["Segoe UI", "Georgia", "Calibri", "Tahoma", "Consolas"],
+    "source_colors": {"google": "#5b8cff", "ical": "#3ecf8e", "outlook": "#2ec5d3"},
+    "fonts": ["System", "Segoe UI", "Inter", "Helvetica Neue", "Georgia",
+              "Calibri", "Consolas"],
 }
 
 # The old look. Only these keys are reset once, so nothing else is lost.
@@ -81,8 +84,13 @@ def _migrate_calendars(data):
 
 
 def _migrate_look(data):
-    """Move an old dark config to the transparent paper look, once."""
-    if int(data.get("look_version", 0) or 0) >= LOOK_VERSION:
+    """Move an old config to the current look, once."""
+    version = int(data.get("look_version", 0) or 0)
+    if version >= LOOK_VERSION:
+        return
+    if version == 2:
+        _migrate_to_glass(data)
+        data["look_version"] = LOOK_VERSION
         return
     # Keep a custom accent if the user picked one; only replace the old default.
     old_accent = str(data.get("accent", "")).lower()
@@ -90,7 +98,29 @@ def _migrate_look(data):
         if key == "accent" and old_accent not in ("", "#7aa2f7"):
             continue
         data[key] = DEFAULTS[key]
+    _migrate_to_glass(data)
     data["look_version"] = LOOK_VERSION
+
+
+def _migrate_to_glass(data):
+    """1.4: glass panel on, a little stronger, colours from the wallpaper.
+
+    Only the old defaults change; a panel the user tuned keeps its strength.
+    """
+    try:
+        strength = float(data.get("opacity", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        strength = 0.0
+    if not data.get("gradient_enabled") or strength <= 0.2:
+        data["opacity"] = DEFAULTS["opacity"]
+    data["gradient_enabled"] = True
+    data["auto_panel"] = True
+    data["auto_accent"] = True
+    if data.get("font_family") in (None, "", "Segoe UI"):
+        data["font_family"] = "System"
+    fonts = list(data.get("fonts") or [])
+    data["fonts"] = list(DEFAULTS["fonts"]) + [f for f in fonts
+                                              if f not in DEFAULTS["fonts"]]
 
 
 def load():

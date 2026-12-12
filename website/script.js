@@ -49,19 +49,23 @@
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
 
-  /* Local mock events. Same day numbers work for any month. */
+  /* Local mock events. Same day numbers work for any month.
+     Colours are the app's default task palette. */
   var EVENTS = {
-    3: ['#c1442e', '9:00', 'Standup'],
-    7: ['#d9c489', '13:00', 'Design sync'],
-    11: ['#3f5d4b', '11:30', '1:1 with Sam'],
-    12: ['#c1442e', '—', 'Submit report'],
-    16: ['#3f5d4b', '9:30', 'Team standup'],
-    18: ['#d9c489', '12:30', 'Lunch'],
-    22: ['#2f5d8a', '15:00', 'Review'],
-    24: ['#c1442e', '—', 'Dentist'],
-    28: ['#3f5d4b', '10:00', 'Retro']
+    3: [['#5b8cff', 'Standup']],
+    7: [['#ffb547', 'Design sync']],
+    9: [['#2ec5d3', 'Ship v1.4']],
+    11: [['#3ecf8e', '1:1 with Sam']],
+    12: [['#3ecf8e', 'Design review'], ['#ff6b6b', 'Gym']],
+    16: [['#5b8cff', 'Team standup']],
+    18: [['#ffb547', 'Lunch with Sam']],
+    22: [['#b07cff', 'Dentist']],
+    28: [['#3ecf8e', 'Retro']]
   };
+  var WEEKDAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 
+  /* Draws the widget the same way the app does: clock and date line, month
+     title with Today and round arrows, then outlined day tiles. */
   function buildCalendar(root) {
     var monthKey = root.getAttribute('data-month') || '2026-12';
     var parts = monthKey.split('-');
@@ -73,41 +77,41 @@
     var daysInMonth = new Date(year, month + 1, 0).getDate();
     var daysPrev = new Date(year, month, 0).getDate();
     var today = 12; // the "today" shown in the preview
+    var todayCol = (startOffset + today - 1) % 7;
+    var dayName = WEEKDAYS[new Date(year, month, today).getDay()];
 
-    var html = '<div class="cal-top"><b>' + MONTHS[month] + ' ' + year +
-      '</b><span class="cal-nav">&#8249;&nbsp;&#8250;</span></div>';
+    var html = '<div class="cal-clock"><b>9:41</b><span><i></i><em>' + dayName +
+      '</em>&nbsp;·&nbsp;' + today + ' ' + MONTHS[month].toUpperCase() + '</span></div>';
+    html += '<div class="cal-top"><b>' + MONTHS[month] + ' <em>' + year + '</em></b>' +
+      '<span class="cal-ctrl"><span class="pill">Today</span>' +
+      '<span class="rnd">&#8249;</span><span class="rnd">&#8250;</span></span></div>';
     html += '<div class="cal-week">';
-    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) {
-      html += '<span>' + d + '</span>';
+    ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].forEach(function (d, i) {
+      var c = i === todayCol ? ' class="is-now"' : (i > 4 ? ' class="is-wknd"' : '');
+      html += '<span' + c + '>' + d + '</span>';
     });
     html += '</div><div class="cal-days">';
 
     for (var i = 0; i < startOffset; i++) {
-      html += '<span class="cd is-out">' + (daysPrev - startOffset + i + 1) + '</span>';
+      html += '<span class="cd is-out"><span class="n">' + (daysPrev - startOffset + i + 1) + '</span></span>';
     }
     for (var d = 1; d <= daysInMonth; d++) {
       var dow = (startOffset + d - 1) % 7;
       var cls = 'cd';
       if (dow > 4) cls += ' is-weekend';
       if (d === today) cls += ' is-today';
-      if (EVENTS[d]) cls += ' has-ev';
-      html += '<span class="' + cls + '">' + d + '</span>';
+      html += '<span class="' + cls + '"><span class="n">' + d + '</span>';
+      (EVENTS[d] || []).forEach(function (e) {
+        html += '<i class="ev" style="--c:' + e[0] + '">' + e[1] + '</i>';
+      });
+      html += '</span>';
     }
     var total = startOffset + daysInMonth;
     var rest = (7 - (total % 7)) % 7;
     for (var n = 1; n <= rest; n++) {
-      html += '<span class="cd is-out">' + n + '</span>';
+      html += '<span class="cd is-out"><span class="n">' + n + '</span></span>';
     }
-    html += '</div>';
-
-    var shown = [16, 18, 22];
-    html += '<div class="cal-events">';
-    shown.forEach(function (day) {
-      var e = EVENTS[day];
-      html += '<div class="cal-ev"><i style="background:' + e[0] + '"></i><b>' +
-        e[1] + '</b><span>' + e[2] + '</span></div>';
-    });
-    html += '</div>';
+    html += '</div><div class="cal-status"><i></i>Synced 9:41</div>';
 
     root.innerHTML = html;
   }

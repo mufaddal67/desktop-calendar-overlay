@@ -1,10 +1,15 @@
-"""Settings window: every option in one clean place, split into five tabs."""
+"""Settings window: a sidebar of pages, the options, and a live preview.
+
+The preview on the right is the real calendar, drawn by the same code as the
+desktop widget, on top of your own wallpaper, at the place it sits on screen.
+"""
 import os
 import sys
 
-from PyQt6.QtCore import Qt, QDate, pyqtSignal
-from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout,
+from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, pyqtSignal
+from PyQt6.QtGui import (QColor, QPainter, QPainterPath, QPixmap, QRegion,
+                         QLinearGradient, QRadialGradient, QPen, QFont)
+from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout,
                              QHBoxLayout, QFormLayout, QGroupBox, QLabel,
                              QCheckBox, QComboBox, QLineEdit, QPushButton,
                              QListWidget, QListWidgetItem, QSpinBox,
@@ -15,16 +20,20 @@ from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QVBoxLayout,
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
 from storage import dedupe_all, tasks_for
-from ui.overlay import DayDetailDialog, ScreenEyedropper, Overlay
+from ui.overlay import (DayDetailDialog, ScreenEyedropper, Overlay,
+                        _swatch_icon)
 from integrations.apple_calendar import list_calendars as apple_list_calendars
 from ui.startup import (is_available as startup_available,
-                        is_enabled as startup_enabled,
                         set_enabled as set_startup)
 from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for)
+from version import __version__
 
 CAL_TYPES = [("Google Calendar", "google"),
              ("iCal / Outlook / Apple iCloud (.ics URL or file)", "ics")]
+
+LAYOUT_NAMES = {"corner": "Corner widget", "fullwall": "Full wallpaper",
+                "tray": "Tray only"}
 
 
 def _text_color(bg):
@@ -32,13 +41,13 @@ def _text_color(bg):
 
 
 def _caps(text):
-    """Put a capital on every word, for the labels in this window.
+    """Put a capital on every word, for short labels in this window.
 
-    Words with digits or symbols are left alone, so things like "24-hour time
-    (9:05 PM)", "#c1442e" and ".ics" keep their look.
+    Words with digits or symbols are left alone, so things like "24-hour",
+    "#5b8cff" and ".ics" keep their look.
     """
     keep = {".ics", ".exe", ".zip", "iCal", "URL", "Google", "Windows",
-            "macOS", "HH:MM", "#c1442e"}
+            "macOS", "HH:MM", "iCloud"}
     out = []
     for word in str(text).split(" "):
         if not word:
@@ -66,18 +75,20 @@ class ColorSwatch(QPushButton):
     def __init__(self, color="#ffffff", parent=None):
         super().__init__(parent)
         self.color = QColor(color).name() if QColor(color).isValid() else "#ffffff"
-        self.setFixedSize(92, 28)
+        self.setFixedSize(96, 30)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip("Click: colour spectrum. Right-click: pick from the screen.")
         self._paint()
         self.clicked.connect(self._pick)
 
     def _paint(self):
-        self.setText(self.color)
+        self.setText(self.color.upper())
         self.setStyleSheet(
             f"QPushButton{{background:{self.color}; color:{_text_color(self.color)};"
-            "border:1px solid rgba(23,22,15,0.35); border-radius:7px;"
-            "font-family:'Cascadia Mono',Consolas,monospace; font-size:11px;}"
-            "QPushButton:hover{border-color:rgba(23,22,15,0.6);}")
+            "border:1px solid rgba(0,0,0,0.18); border-radius:8px; padding:0;"
+            "font-family:'Cascadia Mono','SF Mono',Consolas,monospace; font-size:11px;}"
+            "QPushButton:hover{border:2px solid rgba(0,0,0,0.35);}"
+            "QPushButton:disabled{color:rgba(0,0,0,0); border-color:rgba(0,0,0,0.08);}")
 
     def _set(self, color):
         if color and QColor(color).isValid():
@@ -103,6 +114,194 @@ class ColorSwatch(QPushButton):
         super().mousePressEvent(event)
 
 
+class CalendarPreview(QWidget):
+    """The real calendar on your real wallpaper, scaled down.
+
+    It uses the desktop widget's own drawing code, its size and its place on
+    the screen, and reads its colours from the same wallpaper pixels, so what
+    you see here is what appears on the desktop.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.cfg = {}
+        self._ov = Overlay(desktop_mode=False, preview=True)
+        self._desk = None
+        self._desk_key = None
+        self.setMinimumSize(300, 360)
+
+    def set_config(self, cfg):
+        self.cfg = dict(cfg)
+        self.update()
+
+    # ---- the desktop behind the widget ----
+    def _screen(self):
+        screens = QApplication.screens()
+        idx = int(self.cfg.get("screen_index", 0) or 0)
+        if 0 <= idx < len(screens):
+            return screens[idx]
+        return QApplication.primaryScreen()
+
+    def _desktop(self, geo):
+        """The wallpaper as it fills this screen, cached."""
+        try:
+            from ui.wallpaper import wallpaper_image, solid_background
+            img, style = wallpaper_image()
+        except Exception:
+            img, style, solid_background = None, "", lambda: None
+        key = (geo.width(), geo.height(), style, None if img is None else img.cacheKey())
+        if self._desk is not None and self._desk_key == key:
+            return self._desk
+        w, h = max(1, geo.width()), max(1, geo.height())
+        pm = QPixmap(w, h)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        solid = None if img is not None else solid_background()
+        if img is not None:
+            p.fillRect(0, 0, w, h, QColor("#000000"))
+            iw, ih = img.width(), img.height()
+            if style == "stretch":
+                p.drawImage(QRectF(0, 0, w, h), img)
+            elif style == "tile":
+                for ty in range(0, h, ih):
+                    for tx in range(0, w, iw):
+                        p.drawImage(QPoint(tx, ty), img)
+            elif style == "center":
+                p.drawImage(QPoint((w - iw) // 2, (h - ih) // 2), img)
+            else:
+                cover = style not in ("fit",)
+                s = max(w / iw, h / ih) if cover else min(w / iw, h / ih)
+                dw, dh = iw * s, ih * s
+                p.drawImage(QRectF((w - dw) / 2, (h - dh) / 2, dw, dh), img)
+        elif solid:
+            p.fillRect(0, 0, w, h, QColor(*solid))
+        else:
+            # No wallpaper file to read: a calm dark gradient stands in.
+            g = QLinearGradient(0, 0, w, h)
+            g.setColorAt(0.0, QColor("#1d2b3a"))
+            g.setColorAt(1.0, QColor("#2f2035"))
+            p.fillRect(0, 0, w, h, g)
+            glow = QRadialGradient(w * 0.75, h * 0.2, max(w, h) * 0.6)
+            glow.setColorAt(0.0, QColor(91, 140, 255, 70))
+            glow.setColorAt(1.0, QColor(91, 140, 255, 0))
+            p.fillRect(0, 0, w, h, glow)
+        p.end()
+        self._desk, self._desk_key = pm, key
+        return pm
+
+    def _widget_rect(self, geo, avail):
+        """Where the calendar sits on the screen, like Overlay._apply_layout."""
+        layout = self.cfg.get("layout", "corner")
+        if layout == "fullwall":
+            return QRect(0, 0, geo.width(), geo.height())
+        w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)
+        pos = self.cfg.get("window_pos")
+        if layout == "corner" and isinstance(pos, (list, tuple)) and len(pos) == 2:
+            x, y = int(pos[0]) - geo.x(), int(pos[1]) - geo.y()
+        else:
+            x, y = avail.right() - 520 - geo.x(), avail.top() + 24 - geo.y()
+        x = max(0, min(x, geo.width() - w))
+        y = max(0, min(y, geo.height() - h))
+        return QRect(x, y, w, h)
+
+    def _palette(self, desk, rect):
+        from ui.wallpaper import palette_from_colors
+        img = desk.toImage()
+        colors = []
+        for j in range(9):
+            for i in range(11):
+                x = int(rect.x() + (i + 0.5) * rect.width() / 11)
+                y = int(rect.y() + (j + 0.5) * rect.height() / 9)
+                if 0 <= x < img.width() and 0 <= y < img.height():
+                    c = img.pixelColor(x, y)
+                    colors.append((c.red(), c.green(), c.blue()))
+        return palette_from_colors(colors)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        area = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        clip = QPainterPath()
+        clip.addRoundedRect(area, 12, 12)
+        p.setClipPath(clip)
+        screen = self._screen()
+        if screen is None or not self.cfg:
+            p.fillRect(area, QColor("#1d2b3a"))
+            p.end()
+            return
+        geo, avail = screen.geometry(), screen.availableGeometry()
+        desk = self._desktop(geo)
+        rect = self._widget_rect(geo, avail)
+        layout = self.cfg.get("layout", "corner")
+
+        # What part of the desktop to show: the whole screen for the full
+        # wallpaper, otherwise the widget with a little desktop around it.
+        if layout == "fullwall":
+            src = QRectF(0, 0, geo.width(), geo.height())
+        else:
+            m = 46
+            src = QRectF(rect).adjusted(-m, -m, m, m)
+        scale = min(area.width() / src.width(), area.height() / src.height())
+        src = QRectF(src.center().x() - area.width() / scale / 2,
+                     src.center().y() - area.height() / scale / 2,
+                     area.width() / scale, area.height() / scale)
+        # Slide the view so it stays on the desktop where it can.
+        dw, dh = desk.width(), desk.height()
+        if src.width() <= dw:
+            src.moveLeft(max(0.0, min(src.left(), dw - src.width())))
+        if src.height() <= dh:
+            src.moveTop(max(0.0, min(src.top(), dh - src.height())))
+        p.fillRect(area, QColor("#16181d"))
+        p.drawPixmap(area, desk, src)
+
+        cfg = dict(self.cfg)
+        pal = self._palette(desk, rect)
+        if pal:
+            cfg.update({"_auto_dark": pal["dark"], "_auto_ink": pal["ink"],
+                        "_auto_accent": pal["accent"], "_auto_tint": pal["tint"]})
+        ov = self._ov
+        ov.cfg = cfg
+        ov.layout_mode = "fullwall" if layout == "fullwall" else "corner"
+        ov._clock_offset = ov._clock_offset_for(ov.layout_mode, cfg.get("view", "month"))
+        ov.resize(rect.width(), rect.height())
+        ov._tasks = None
+        ov.go_to_today()
+
+        dpr = self.devicePixelRatioF()
+        target = QRectF(area.x() + (rect.x() - src.x()) * scale,
+                        area.y() + (rect.y() - src.y()) * scale,
+                        rect.width() * scale, rect.height() * scale)
+        # Draw at full size into a sharp buffer, then scale once.
+        buf = QPixmap(max(1, int(target.width() * dpr * 2)),
+                      max(1, int(target.height() * dpr * 2)))
+        buf.fill(Qt.GlobalColor.transparent)
+        bp = QPainter(buf)
+        bp.scale(buf.width() / rect.width(), buf.height() / rect.height())
+        ov.render(bp, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+        bp.end()
+        p.drawPixmap(target, buf, QRectF(buf.rect()))
+
+        if layout == "tray":
+            # Tray only: show where it opens from.
+            p.setClipping(False)
+            note = QRectF(area.x() + 10, area.bottom() - 34, area.width() - 20, 24)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(0, 0, 0, 140))
+            p.drawRoundedRect(note, 12, 12)
+            p.setPen(QColor("#ffffff"))
+            f = QFont(self.font())
+            f.setPointSizeF(8.5)
+            p.setFont(f)
+            p.drawText(note, Qt.AlignmentFlag.AlignCenter,
+                       "Hidden until you click the tray icon")
+        p.setClipping(False)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(0, 0, 0, 40), 1))
+        p.drawRoundedRect(area, 12, 12)
+        p.end()
+
+
 def _heading(text):
     lab = QLabel(text)
     lab.setObjectName("Hint")
@@ -120,10 +319,11 @@ def _intro(text):
 def _section(title):
     box = QGroupBox(title)
     form = QFormLayout(box)
-    form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+    form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     form.setHorizontalSpacing(18)
-    form.setVerticalSpacing(9)
+    form.setVerticalSpacing(10)
     box.form = form
     return box
 
@@ -138,6 +338,18 @@ def _color_row(color):
     return row, sw
 
 
+PAGES = (
+    ("Appearance", "Colours, glass panel and text. The preview on the right "
+                   "updates as you go."),
+    ("Placement", "Where the calendar sits and how it behaves around other "
+                  "windows."),
+    ("Clock", "The clock above the month."),
+    ("Calendars", "Every calendar you add is shown together. One event in two "
+                  "calendars stays one event."),
+    ("Days", "Open one day to plan it. Each day keeps its own list."),
+)
+
+
 class SettingsWindow(QDialog):
     def __init__(self, cfg=None, on_apply=None, on_sync=None, parent=None):
         super().__init__(parent)
@@ -145,123 +357,133 @@ class SettingsWindow(QDialog):
         self.on_apply = on_apply
         self.on_sync = on_sync
         self.calendars = [dict(c) for c in self.cfg.get("calendars", [])]
-        self.setWindowTitle("Desktop Calendar - Settings")
-        self.setMinimumSize(780, 640)
+        self._loading = False
+        self.setWindowTitle("Desktop Calendar Settings")
+        self.setMinimumSize(1040, 700)
         self.setModal(False)
-        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinimizeButtonHint)
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-        self.setStyleSheet(settings_qss(self.cfg.get("accent", DEFAULT_ACCENT)))
+        self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinimizeButtonHint
+                            | Qt.WindowType.WindowMaximizeButtonHint)
+        self._restyle()
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(26, 22, 26, 18)
-        root.setSpacing(12)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
-        head = QVBoxLayout()
-        head.setSpacing(4)
+        # ---- sidebar ----
+        side = QFrame()
+        side.setObjectName("Sidebar")
+        side.setFixedWidth(210)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(14, 20, 14, 16)
+        sl.setSpacing(4)
         title = QLabel("Desktop Calendar")
         title.setObjectName("AppTitle")
-        sub = QLabel("Pick a part on the left. Change what you need, then "
-                     "press Save.")
-        sub.setObjectName("AppSubtitle")
-        sub.setWordWrap(True)
-        head.addWidget(title)
-        head.addWidget(sub)
-        root.addLayout(head)
-
-        hair = QFrame()
-        hair.setObjectName("Hairline")
-        hair.setFrameShape(QFrame.Shape.HLine)
-        root.addWidget(hair)
-
-        # Live preview at the top of the window.
-        self.preview_shell = QFrame()
-        self.preview_shell.setFixedHeight(250)
-        self.preview_shell.setStyleSheet(
-            "QFrame{background:#1d1b16; border:1px solid rgba(23,22,15,0.5);"
-            "border-radius:15px;}"
-            "QFrame QLabel{color:rgba(243,239,230,0.42); font-family:'Cascadia Mono',Consolas,monospace;"
-            "font-size:10px; letter-spacing:1px;}")
-        shell_lay = QVBoxLayout(self.preview_shell)
-        shell_lay.setContentsMargins(0, 0, 0, 0)
-        shell_lay.setSpacing(0)
-        # title bar
-        bar = QFrame()
-        bar.setFixedHeight(30)
-        bar.setStyleSheet("background:#26241e; border-bottom:1px solid rgba(0,0,0,0.3);"
-                          "border-top-left-radius:15px; border-top-right-radius:15px;")
-        bar_lay = QHBoxLayout(bar)
-        bar_lay.setContentsMargins(12, 0, 12, 0)
-        bar_lay.setSpacing(6)
-        for color in ("#d95b48", "#d7a53f", "#6a9b6e"):
-            dot = QLabel("")
-            dot.setFixedSize(9, 9)
-            dot.setStyleSheet(f"background:{color}; border-radius:4px;")
-            bar_lay.addWidget(dot)
-        url = QLabel("DESKTOP")
-        bar_lay.addWidget(url)
-        bar_lay.addStretch(1)
-        shell_lay.addWidget(bar)
-        # wallpaper area
-        self.preview_frame = QFrame()
-        self.preview_frame.setStyleSheet(
-            "background:"
-            "radial-gradient(120% 90% at 18% 12%, #2c3e4a 0%, transparent 55%),"
-            "radial-gradient(110% 100% at 82% 8%, #5a3a3d 0%, transparent 52%),"
-            "radial-gradient(120% 120% at 60% 100%, #3c4a3c 0%, transparent 60%),"
-            "linear-gradient(160deg, #1b2027 0%, #12130f 100%);"
-            "border-bottom-left-radius:15px; border-bottom-right-radius:15px;")
-        shell_lay.addWidget(self.preview_frame, 1)
-        root.addWidget(self.preview_shell)
-
-        body = QHBoxLayout()
-        body.setSpacing(18)
+        ver = QLabel("Version " + __version__)
+        ver.setObjectName("AppSubtitle")
+        sl.addWidget(title)
+        sl.addWidget(ver)
+        sl.addSpacing(18)
         self.nav = QListWidget()
         self.nav.setObjectName("NavSidebar")
-        self.nav.setFixedWidth(180)
         self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        body.addWidget(self.nav)
+        self.nav.setCursor(Qt.CursorShape.PointingHandCursor)
+        sl.addWidget(self.nav, 1)
+        root.addWidget(side)
 
-        right = QVBoxLayout()
-        right.setSpacing(6)
-        self.btn_back = QPushButton("<  Main settings")
-        self.btn_back.setObjectName("BackLink")
-        self.btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_back.clicked.connect(lambda: self.show_page(0))
-        right.addWidget(self.btn_back)
+        # ---- page column + preview column, footer under both ----
+        main = QVBoxLayout()
+        main.setContentsMargins(0, 0, 0, 0)
+        main.setSpacing(0)
+        cols = QHBoxLayout()
+        cols.setContentsMargins(0, 0, 0, 0)
+        cols.setSpacing(0)
+
+        page_col = QVBoxLayout()
+        page_col.setContentsMargins(28, 22, 22, 0)
+        page_col.setSpacing(4)
+        self.page_title = QLabel("")
+        self.page_title.setObjectName("PageTitle")
+        self.page_intro = _intro("")
+        page_col.addWidget(self.page_title)
+        page_col.addWidget(self.page_intro)
+        page_col.addSpacing(4)
         self.stack = QStackedWidget()
-        right.addWidget(self.stack, 1)
-        body.addLayout(right, 1)
-        root.addLayout(body, 1)
+        page_col.addWidget(self.stack, 1)
+        cols.addLayout(page_col, 1)
 
-        self._add_page("Main settings", self._main_tab)
-        self._add_page("Placement", self._layout_tab)
-        self._add_page("Clock", self._clock_tab)
-        self._add_page("Colours", self._colour_tab)
-        self._add_page("Calendars", self._calendar_sync_tab)
-        self._add_page("Days", self._days_tab)
-        self.nav.currentRowChanged.connect(self.show_page)
-        self.show_page(0)
-        self._capitalise_labels()
+        prev = QFrame()
+        prev.setObjectName("PreviewPanel")
+        prev.setFixedWidth(360)
+        pl = QVBoxLayout(prev)
+        pl.setContentsMargins(18, 22, 18, 16)
+        pl.setSpacing(8)
+        cap = QLabel("LIVE PREVIEW")
+        cap.setObjectName("SectionTitle")
+        pl.addWidget(cap)
+        self.preview = CalendarPreview()
+        pl.addWidget(self.preview, 1)
+        self.preview_caption = QLabel("")
+        self.preview_caption.setObjectName("PreviewCaption")
+        self.preview_caption.setWordWrap(True)
+        pl.addWidget(self.preview_caption)
+        cols.addWidget(prev)
+        main.addLayout(cols, 1)
 
-        buttons = QDialogButtonBox()
-        self.btn_save = buttons.addButton("Save", QDialogButtonBox.ButtonRole.AcceptRole)
+        foot = QFrame()
+        foot.setObjectName("Footer")
+        fl = QHBoxLayout(foot)
+        fl.setContentsMargins(20, 12, 20, 12)
+        fl.setSpacing(8)
+        self.lbl_state = QLabel("")
+        self.lbl_state.setObjectName("FieldHint")
+        fl.addWidget(self.lbl_state)
+        fl.addStretch(1)
+        self.btn_cancel = QPushButton("Cancel")
+        self.btn_apply = QPushButton("Apply")
+        self.btn_save = QPushButton("Save")
         self.btn_save.setObjectName("Primary")
-        self.btn_apply = buttons.addButton("Apply", QDialogButtonBox.ButtonRole.ApplyRole)
-        self.btn_cancel = buttons.addButton("Cancel", QDialogButtonBox.ButtonRole.RejectRole)
+        self.btn_save.setDefault(True)
         self.btn_save.clicked.connect(self._save)
         self.btn_apply.clicked.connect(self._apply)
         self.btn_cancel.clicked.connect(self.reject)
-        root.addWidget(buttons)
+        for b in (self.btn_cancel, self.btn_apply, self.btn_save):
+            b.setMinimumWidth(88)
+            fl.addWidget(b)
+        main.addWidget(foot)
+        root.addLayout(main, 1)
+
+        self._add_page(self._colour_tab)
+        self._add_page(self._layout_tab)
+        self._add_page(self._clock_tab)
+        self._add_page(self._calendar_sync_tab)
+        self._add_page(self._days_tab)
+        self.nav.currentRowChanged.connect(self.show_page)
+        self._capitalise_labels()
+        self.load_values()
+        self._base = dict(self.cfg)
+        self._wire_preview()
+        self.show_page(0)
+        self._set_dirty(False)
+
+    # ---------- look ----------
+    def _restyle(self, dark=None):
+        if dark is None:
+            dark = bool(self.cfg.get("dark_mode", False))
+        self.setStyleSheet(settings_qss(self.cfg.get("accent", DEFAULT_ACCENT), dark=dark))
+        apply_dark_title_bar(self, dark)
 
     # ---------- pages ----------
-    def _add_page(self, title, builder):
-        """Put one page in a scroll area and add its bubble to the sidebar."""
+    def _add_page(self, builder):
+        """Put one page in a scroll area and add its entry to the sidebar."""
+        title = PAGES[self.stack.count()][0]
         area = QScrollArea()
         area.setWidgetResizable(True)
         area.setFrameShape(QFrame.Shape.NoFrame)
         area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        area.setWidget(builder())
+        inner = builder()
+        inner.layout().setContentsMargins(0, 0, 8, 16)
+        area.setWidget(inner)
         self.stack.addWidget(area)
         item = QListWidgetItem(title)
         item.setTextAlignment(Qt.AlignmentFlag.AlignLeft |
@@ -269,7 +491,7 @@ class SettingsWindow(QDialog):
         self.nav.addItem(item)
 
     def _capitalise_labels(self):
-        """Give every label, tick box and button in this window capitals."""
+        """Capitals for section titles, field labels and buttons."""
         for box in self.findChildren(QGroupBox):
             box.setTitle(_caps(box.title()))
             form = box.layout()
@@ -280,209 +502,171 @@ class SettingsWindow(QDialog):
                 if item and item.widget() and isinstance(item.widget(), QLabel):
                     label = item.widget()
                     label.setText(_caps(label.text()))
-        for tick in self.findChildren(QCheckBox):
-            tick.setText(_caps(tick.text()))
         for button in self.findChildren(QPushButton):
-            if not button.text() or button.text().startswith("#"):
+            if isinstance(button, ColorSwatch) or not button.text():
                 continue
             button.setText(_caps(button.text()))
-        for i in range(self.nav.count()):
-            item = self.nav.item(i)
-            item.setText(_caps(item.text()))
 
     def show_page(self, index):
-        """Show one part in this same window. Page 0 is the main page."""
         index = max(0, min(int(index), self.stack.count() - 1))
         self.stack.setCurrentIndex(index)
         if self.nav.currentRow() != index:
             self.nav.setCurrentRow(index)
-        self.btn_back.setVisible(index != 0)
+        self.page_title.setText(PAGES[index][0])
+        self.page_intro.setText(PAGES[index][1])
 
-    def _main_tab(self):
+    # ---------- pages ----------
+    def _page(self):
         page = QWidget()
         v = QVBoxLayout(page)
-        v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(14)
-        v.addWidget(_intro("Pick a part on the left. It opens here, in this same "
-                           "window. This page is always one click away."))
-        for title, hint, idx in (
-                ("Placement", "Corner card, full wallpaper or tray only, and "
-                              "the screen it uses.", 1),
-                ("Clock", "Show the clock, use 24-hour time, or drag it to a "
-                          "new spot.", 2),
-                ("Colours", "Paper panel, text colour, accent and task "
-                            "colours.", 3),
-                ("Calendars", "Add Google or .ics calendars and sync them.", 4),
-                ("Days", "Open one day and plan its tasks.", 5)):
-            card = _section(title)
-            card.form.addRow(_heading(hint))
-            btn = QPushButton("Open")
-            btn.setMaximumWidth(110)
-            btn.clicked.connect(lambda checked=False, i=idx: self.show_page(i))
-            card.form.addRow("", btn)
-            v.addWidget(card)
-        v.addStretch(1)
-        return page
-
-    # ---------- tabs ----------
-    def _layout_tab(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(14)
-        v.addWidget(_intro("Where the calendar sits on your screen, and how it "
-                           "behaves when other windows open."))
-
-        place = _section("Placement")
-        self.cb_layout = QComboBox()
-        self.cb_layout.addItem("Corner widget - a card in one corner", "corner")
-        self.cb_layout.addItem("Full wallpaper - spreads over the whole screen", "fullwall")
-        self.cb_layout.addItem("Tray only - hidden until you click the tray icon", "tray")
-        place.form.addRow("Layout", self.cb_layout)
-
-        self.cb_view = QComboBox()
-        self.cb_view.addItem("Month - the whole month", "month")
-        self.cb_view.addItem("Week - seven days with more room", "week")
-        place.form.addRow("Calendar view", self.cb_view)
-
-        self.cb_screen = QComboBox()
-        from PyQt6.QtWidgets import QApplication
-        for i, s in enumerate(QApplication.screens()):
-            self.cb_screen.addItem(
-                f"Screen {i + 1} - {s.name()} ({s.size().width()}x{s.size().height()})", i)
-        place.form.addRow("Show on", self.cb_screen)
-        place.form.addRow("", _heading("More than one monitor? Pick the screen here."))
-        v.addWidget(place)
-
-        behave = _section("Behaviour")
-        self.cb_desktop_only = QCheckBox("Keep it on the desktop, behind other apps")
-        self.cb_edge_snap = QCheckBox("Snap to screen edges when I drag it")
-        self.cb_fade_in = QCheckBox("Fade in when it appears")
-        self.cb_startup = QCheckBox("Start the app when I sign in to Windows")
-        self.cb_dark_mode = QCheckBox("Use dark mode for this window")
-        if not startup_available():
-            self.cb_startup.setEnabled(False)
-            self.cb_startup.setText("Start the app when I sign in (Windows only)")
-        self.cb_icons_on_top = QCheckBox("Keep the desktop icons in front of it")
-        self.cb_icons_on_top.setToolTip(
-            "Full wallpaper only. The icons stay on top of the calendar. "
-            "The calendar still takes clicks on its days.")
-        behave.form.addRow(self.cb_desktop_only)
-        behave.form.addRow(self.cb_icons_on_top)
-        behave.form.addRow(self.cb_edge_snap)
-        behave.form.addRow(self.cb_fade_in)
-        behave.form.addRow(self.cb_startup)
-        behave.form.addRow(self.cb_dark_mode)
-        v.addWidget(behave)
-
-        pos = _section("Position")
-        reset = QPushButton("Put it back in the corner")
-        reset.setMaximumWidth(220)
-        reset.clicked.connect(self._reset_layout)
-        pos.form.addRow("", reset)
-        pos.form.addRow("", _heading("Drag the widget itself to move it. "
-                                     "Drag the clock to move the clock."))
-        v.addWidget(pos)
-        v.addStretch(1)
-        return page
-
-    def _clock_tab(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(14)
-        v.addWidget(_intro("The clock above the month. Turn it off for a calendar only."))
-
-        clock = _section("Clock")
-        self.cb_show_clock = QCheckBox("Show the clock and the date line")
-        self.cb_clock_24h = QCheckBox("Use 24-hour time (off shows 9:05 PM)")
-        self.cb_clock_drag = QCheckBox("Let me drag the clock to a new spot")
-        clock.form.addRow(self.cb_show_clock)
-        clock.form.addRow(self.cb_clock_24h)
-        clock.form.addRow(self.cb_clock_drag)
-        reset = QPushButton("Reset clock position")
-        reset.setMaximumWidth(190)
-        reset.clicked.connect(self._reset_clock)
-        clock.form.addRow("", reset)
-        v.addWidget(clock)
-
-        months = _section("Month")
-        hint = "Click the small arrows next to the month to move one month. " \
-               "Arrow keys work too."
-        months.form.addRow(_heading(hint))
-        v.addWidget(months)
-        v.addStretch(1)
-        return page
+        v.setSpacing(4)
+        return page, v
 
     def _colour_tab(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(14)
-        v.addWidget(_intro("The app starts fully transparent: your wallpaper shows "
-                           "through. Turn the panel on only if you want a card "
-                           "behind the text."))
+        page, v = self._page()
 
-        panel = _section("Background panel")
-        self.cb_panel = QCheckBox("Show a paper panel behind the calendar")
+        match = _section("Wallpaper matching")
+        self.cb_auto_accent = QCheckBox("Pick colours that stand out against my wallpaper")
+        self.cb_auto_accent.setToolTip(
+            "Reads the wallpaper behind the calendar and uses its opposite "
+            "colour for today, the date line and the outline of every day.")
+        match.form.addRow(self.cb_auto_accent)
+        self.cb_auto_text = QCheckBox("Light text on dark wallpapers, dark text on light ones")
+        match.form.addRow(self.cb_auto_text)
+        match.form.addRow(_heading("The calendar looks at the wallpaper again "
+                                   "every few minutes, so a new wallpaper is "
+                                   "picked up by itself."))
+        v.addWidget(match)
+
+        panel = _section("Glass panel")
+        self.cb_panel = QCheckBox("Show a glass panel behind the calendar")
         self.cb_panel.toggled.connect(self._panel_state)
         panel.form.addRow(self.cb_panel)
         row, self.sl_opacity, self.lbl_opacity = self._strength_row()
-        panel.form.addRow("Panel strength", row)
+        panel.form.addRow("Strength", row)
+        self.cb_auto_panel = QCheckBox("Tint the panel from the wallpaper")
+        self.cb_auto_panel.toggled.connect(self._panel_state)
+        panel.form.addRow(self.cb_auto_panel)
         row, self.sw_start = _color_row(self.cfg.get("gradient_start", "#f3efe6"))
         panel.form.addRow("Top colour", row)
         row, self.sw_end = _color_row(self.cfg.get("gradient_end", "#e3dccb"))
         panel.form.addRow("Bottom colour", row)
-        panel.form.addRow("", _heading("Off means no fill at all. The text sits "
-                                       "straight on your wallpaper."))
         v.addWidget(panel)
 
-        text = _section("Text")
-        row, self.sw_text = _color_row(self.cfg.get("text_color", "#1c1a17"))
-        text.form.addRow("Text colour", row)
-        self.cb_auto_text = QCheckBox("Read the text colour from the wallpaper")
-        self.cb_auto_text.setChecked(bool(self.cfg.get("auto_text", True)))
-        self.cb_auto_text.toggled.connect(self._auto_text_state)
-        text.form.addRow(self.cb_auto_text)
+        colours = _section("Colours")
+        row, self.sw_accent = _color_row(self.cfg.get("accent", DEFAULT_ACCENT))
+        colours.form.addRow("Accent", row)
+        self.sw_accent.changed.connect(self._accent_picked)
+        row, self.sw_text = _color_row(self.cfg.get("text_color", "#14161b"))
+        colours.form.addRow("Text", row)
         self.sw_text.changed.connect(self._text_picked)
-        self._auto_text_state(self.cb_auto_text.isChecked())
+        self.ed_palette = QLineEdit(", ".join(self.cfg.get("task_colors", [])))
+        self.ed_palette.setPlaceholderText("#5b8cff, #ff6b6b, #3ecf8e")
+        colours.form.addRow("Task colours", self.ed_palette)
+        colours.form.addRow("", _heading("Picking an accent or text colour turns "
+                                         "the matching option above off."))
+        v.addWidget(colours)
+
+        text = _section("Text")
         self.cb_font = QComboBox()
-        for f in self.cfg.get("fonts", ["Segoe UI"]):
-            self.cb_font.addItem(f)
+        for f in self.cfg.get("fonts", ["System"]):
+            self.cb_font.addItem("System default" if f == "System" else f, f)
         text.form.addRow("Font", self.cb_font)
         self.spin_scale = QDoubleSpinBox()
         self.spin_scale.setRange(0.6, 2.0)
         self.spin_scale.setSingleStep(0.05)
         self.spin_scale.setDecimals(2)
-        text.form.addRow("Font size", self.spin_scale)
-        text.form.addRow("", _heading("On: light text on a dark wallpaper and dark "
-                                      "text on a light one. Picking a colour "
-                                      "here turns this off."))
+        self.spin_scale.setSuffix(" ×")
+        text.form.addRow("Size", self.spin_scale)
         v.addWidget(text)
 
-        accent = _section("Accent")
-        row, self.sw_accent = _color_row(self.cfg.get("accent", DEFAULT_ACCENT))
-        accent.form.addRow("Accent colour", row)
-        accent.form.addRow("", _heading("Used for today's outline and the date "
-                                        "line under the clock."))
-        v.addWidget(accent)
+        win = _section("This window")
+        self.cb_dark_mode = QCheckBox("Dark mode")
+        self.cb_dark_mode.toggled.connect(lambda on: self._restyle(on))
+        win.form.addRow(self.cb_dark_mode)
+        v.addWidget(win)
+        v.addStretch(1)
+        return page
 
-        tasks = _section("Task colours")
-        self.ed_palette = QLineEdit(", ".join(self.cfg.get("task_colors", [])))
-        tasks.form.addRow("Palette", self.ed_palette)
-        tasks.form.addRow("", _heading("Separate each colour with a comma, for "
-                                       "example #c1442e, #3f5d4b."))
-        v.addWidget(tasks)
+    def _layout_tab(self):
+        page, v = self._page()
+        place = _section("Placement")
+        self.cb_layout = QComboBox()
+        self.cb_layout.addItem("Corner widget: a card on the desktop", "corner")
+        self.cb_layout.addItem("Full wallpaper: across the whole screen", "fullwall")
+        self.cb_layout.addItem("Tray only: opens from the tray icon", "tray")
+        place.form.addRow("Layout", self.cb_layout)
+        self.cb_view = QComboBox()
+        self.cb_view.addItem("Month", "month")
+        self.cb_view.addItem("Week", "week")
+        place.form.addRow("View", self.cb_view)
+        self.cb_screen = QComboBox()
+        for i, s in enumerate(QApplication.screens()):
+            self.cb_screen.addItem(
+                f"Screen {i + 1}: {s.name()} ({s.size().width()}×{s.size().height()})", i)
+        place.form.addRow("Screen", self.cb_screen)
+        v.addWidget(place)
+
+        behave = _section("Behaviour")
+        self.cb_desktop_only = QCheckBox("Keep it on the desktop, behind other apps")
+        self.cb_icons_on_top = QCheckBox("Keep the desktop icons in front of it (full wallpaper)")
+        self.cb_icons_on_top.setToolTip(
+            "Full wallpaper only. The icons stay on top of the calendar.")
+        self.cb_edge_snap = QCheckBox("Snap to the screen edges when I drag it")
+        self.cb_fade_in = QCheckBox("Fade in when it appears")
+        self.cb_startup = QCheckBox("Open when I sign in")
+        if not startup_available():
+            self.cb_startup.setEnabled(False)
+            self.cb_startup.setText("Open when I sign in (not available here)")
+        for cb in (self.cb_desktop_only, self.cb_icons_on_top, self.cb_edge_snap,
+                   self.cb_fade_in, self.cb_startup):
+            behave.form.addRow(cb)
+        v.addWidget(behave)
+
+        pos = _section("Position")
+        reset = QPushButton("Move it back to the corner")
+        reset.clicked.connect(self._reset_layout)
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(reset)
+        rl.addStretch(1)
+        pos.form.addRow(row)
+        pos.form.addRow(_heading("Drag the widget to move it, and drag the "
+                                 "clock to move the clock."))
+        v.addWidget(pos)
+        v.addStretch(1)
+        return page
+
+    def _clock_tab(self):
+        page, v = self._page()
+        clock = _section("Clock")
+        self.cb_show_clock = QCheckBox("Show the clock and date")
+        self.cb_clock_24h = QCheckBox("24-hour time")
+        self.cb_clock_drag = QCheckBox("Let me drag the clock to a new spot")
+        for cb in (self.cb_show_clock, self.cb_clock_24h, self.cb_clock_drag):
+            clock.form.addRow(cb)
+        reset = QPushButton("Reset clock position")
+        reset.clicked.connect(self._reset_clock)
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(reset)
+        rl.addStretch(1)
+        clock.form.addRow(row)
+        v.addWidget(clock)
+
+        months = _section("Moving around")
+        months.form.addRow(_heading("Use the round arrows next to the month, or "
+                                    "the arrow keys. Today, or the T key, jumps "
+                                    "back to the current month."))
+        v.addWidget(months)
         v.addStretch(1)
         return page
 
     def _calendar_sync_tab(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(14)
-        v.addWidget(_intro("Every calendar you add is shown together. One event "
-                           "in two calendars stays one event."))
+        page, v = self._page()
+        v.setSpacing(10)
 
         goog = QHBoxLayout()
         goog.setSpacing(12)
@@ -576,39 +760,35 @@ class SettingsWindow(QDialog):
         return page
 
     def _days_tab(self):
-        page = QWidget()
-        v = QVBoxLayout(page)
-        v.setContentsMargins(0, 12, 0, 0)
-        v.setSpacing(14)
-        v.addWidget(_intro("Open one day to plan it. Each day keeps its own list."))
-
+        page, v = self._page()
         day = _section("Open a day")
         self.ed_date = QDateEdit(QDate.currentDate())
         self.ed_date.setCalendarPopup(True)
         self.ed_date.setDisplayFormat("dddd, d MMMM yyyy")
         day.form.addRow("Day", self.ed_date)
         btn = QPushButton("Open this day")
+        btn.setObjectName("Primary")
         btn.clicked.connect(self._open_day)
-        day.form.addRow("", btn)
-        day.form.addRow("", _heading("You can also click any day on the calendar."))
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(btn)
+        rl.addStretch(1)
+        day.form.addRow(row)
+        day.form.addRow(_heading("You can also click any day on the calendar."))
         v.addWidget(day)
 
         info = _section("In the day window")
-        for line in ("Add: type a title, a time like 09:30, pick a colour, press Add.",
-                     "Change: select a task, edit the fields, press Update selected.",
+        for line in ("Add: type a title and a time like 09:30, pick a colour, press Add.",
+                     "Change: select a task, edit it, press Update selected.",
                      "Finish: tick the box next to a task.",
-                     "Close: press Close. Nothing else changes."):
-            lab = QLabel("- " + line)
+                     "Everything saves as you go. Press Done to close."):
+            lab = QLabel(line)
             lab.setWordWrap(True)
             info.form.addRow(lab)
         v.addWidget(info)
-
-        line = QFrame()
-        line.setObjectName("Hairline")
-        line.setFrameShape(QFrame.Shape.HLine)
-        v.addWidget(line)
-        count = QLabel(f"Tasks stored today: "
-                       f"{len(tasks_for(QDate.currentDate().toString('yyyy-MM-dd')))}")
+        n = len(tasks_for(QDate.currentDate().toString("yyyy-MM-dd")))
+        count = QLabel(f"Tasks today: {n}")
         count.setObjectName("Hint")
         v.addWidget(count)
         v.addStretch(1)
@@ -631,149 +811,130 @@ class SettingsWindow(QDialog):
         lay.addWidget(val)
         return row, slider, val
 
-    def _auto_text_state(self, on):
-        """Automatic: the wallpaper decides. Off: the swatch decides."""
-        self.sw_text.setEnabled(not on)
-
     def _text_picked(self, color):
         if self.cb_auto_text.isChecked():
             self.cb_auto_text.setChecked(False)
 
+    def _accent_picked(self, color):
+        if self.cb_auto_accent.isChecked():
+            self.cb_auto_accent.setChecked(False)
+
     def _panel_state(self):
         on = self.cb_panel.isChecked()
-        if on and self.sl_opacity.value() == 0:
-            self.sl_opacity.setValue(72)
-        for w in (self.sl_opacity, self.lbl_opacity, self.sw_start, self.sw_end):
-            w.setEnabled(on)
+        if on and self.sl_opacity.value() == 0 and not self._loading:
+            self.sl_opacity.setValue(38)
+        custom = on and not self.cb_auto_panel.isChecked()
+        self.sl_opacity.setEnabled(on)
+        self.lbl_opacity.setEnabled(on)
+        self.cb_auto_panel.setEnabled(on)
+        self.sw_start.setEnabled(custom)
+        self.sw_end.setEnabled(custom)
 
     # ---------- live preview ----------
-    def _init_preview(self):
-        if getattr(self, "_preview_ov", None) is not None:
-            return
-        try:
-            preview_cfg = dict(self.cfg)
-            preview_cfg["layout"] = "corner"
-            ov = Overlay(desktop_mode=False)
-            ov.hide()
-            ov.setParent(self.preview_frame)
-            ov.layout_mode = "corner"
-            ov.cfg = preview_cfg
-            try:
-                ov._timer.stop()
-                ov._desk_timer.stop()
-                ov._sync_timer.stop()
-            except Exception:
-                pass
-            ov.setGeometry(0, 0, self.preview_frame.width(),
-                           self.preview_frame.height())
-            ov.show()
-            self._preview_ov = ov
-        except Exception:
-            self._preview_ov = None
-
     def _wire_preview(self):
-        signals = []
-        for w in (self.cb_layout, self.cb_view, self.cb_screen,
-                  self.cb_desktop_only, self.cb_edge_snap, self.cb_fade_in,
-                  self.cb_startup, self.cb_icons_on_top, self.cb_show_clock,
-                  self.cb_clock_24h, self.cb_clock_drag, self.cb_dedupe,
-                  self.cb_panel, self.cb_auto_text, self.cb_font):
-            try:
-                w.currentIndexChanged.connect(self._update_preview)
-            except Exception:
-                pass
-            try:
-                w.toggled.connect(self._update_preview)
-            except Exception:
-                pass
-            try:
-                w.currentTextChanged.connect(self._update_preview)
-            except Exception:
-                pass
-        for w in (self.sl_opacity,):
-            try:
-                w.valueChanged.connect(self._update_preview)
-            except Exception:
-                pass
-        for w in (self.spin_interval, self.spin_scale):
-            try:
-                w.valueChanged.connect(self._update_preview)
-            except Exception:
-                pass
-        for w in (self.sw_start, self.sw_end, self.sw_text, self.sw_accent,
-                  self.sw_cal):
-            try:
-                w.changed.connect(self._update_preview)
-            except Exception:
-                pass
-        try:
-            self.ed_palette.textChanged.connect(self._update_preview)
-        except Exception:
-            pass
+        """Every control updates the preview and marks the window unsaved."""
+        for w in self.findChildren(QCheckBox):
+            w.toggled.connect(self._changed)
+        for w in self.findChildren(QComboBox):
+            w.currentIndexChanged.connect(self._changed)
+        for w in self.findChildren(QSlider):
+            w.valueChanged.connect(self._changed)
+        for w in self.findChildren(QSpinBox) + self.findChildren(QDoubleSpinBox):
+            w.valueChanged.connect(self._changed)
+        for w in self.findChildren(ColorSwatch):
+            w.changed.connect(self._changed)
+        self.ed_palette.textChanged.connect(self._changed)
+
+    def _changed(self, *args):
+        if self._loading:
+            return
+        self._set_dirty(True)
+        self._update_preview()
+
+    def _set_dirty(self, dirty):
+        self._dirty = dirty
+        self.btn_apply.setEnabled(dirty)
+        self.lbl_state.setText("Unsaved changes" if dirty else "")
 
     def _update_preview(self):
-        ov = getattr(self, "_preview_ov", None)
-        if ov is None:
-            return
         try:
             c = self.collect()
-            ov.cfg = c
-            ov.layout_mode = c.get("layout", "corner")
-            ov._clock_offset = ov._clock_offset_for(
-                ov.layout_mode, c.get("view", "month"))
-            ov.resize(self.preview_frame.width(), self.preview_frame.height())
-            ov.setGeometry(0, 0, self.preview_frame.width(),
-                           self.preview_frame.height())
-            ov.update()
         except Exception:
-            pass
+            return
+        self.preview.set_config(c)
+        bits = [LAYOUT_NAMES.get(c.get("layout"), "Corner widget"),
+                "week" if c.get("view") == "week" else "month"]
+        if c.get("gradient_enabled") and c.get("opacity", 0) > 0.01:
+            bits.append(f"{int(round(c['opacity'] * 100))}% glass")
+        else:
+            bits.append("no panel")
+        if c.get("auto_accent", True):
+            bits.append("colours from your wallpaper")
+        self.preview_caption.setText(" · ".join(bits).capitalize())
 
     # ---------- load current values ----------
     def load_values(self):
-        c = self.cfg
-        self.cb_show_clock.setChecked(bool(c.get("show_clock", True)))
-        self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
-        self.cb_clock_drag.setChecked(bool(c.get("clock_draggable", True)))
-        self.spin_interval.setValue(int(c.get("sync_interval_minutes", 15)))
-        self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
-        idx = self.cb_layout.findData(c.get("layout", "corner"))
-        self.cb_layout.setCurrentIndex(max(0, idx))
-        self.sl_opacity.setValue(int(round(float(c.get("opacity", 0.0)) * 100)))
-        self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
-        self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
-        self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
-        self.cb_icons_on_top.setChecked(bool(c.get("keep_icons_on_top", False)))
-        idx = self.cb_view.findData(c.get("view", "month"))
-        self.cb_view.setCurrentIndex(max(0, idx))
-        if self.cb_startup.isEnabled():
-            self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
-        self.cb_dark_mode.setChecked(bool(c.get("dark_mode", False)))
-        f = c.get("font_family", "Segoe UI")
-        if self.cb_font.findText(f) < 0:
-            self.cb_font.addItem(f)
-        self.cb_font.setCurrentText(f)
-        self.spin_scale.setValue(float(c.get("font_scale", 1.0)))
-        self.cb_screen.setCurrentIndex(min(int(c.get("screen_index", 0)),
-                                           max(0, self.cb_screen.count() - 1)))
-        self.cb_panel.setChecked(bool(c.get("gradient_enabled", False)))
-        self.sw_start._set(c.get("gradient_start", "#f3efe6"))
-        self.sw_end._set(c.get("gradient_end", "#e3dccb"))
-        self.sw_text._set(c.get("text_color", "#1c1a17"))
-        self.cb_auto_text.setChecked(bool(c.get("auto_text", True)))
-        self._auto_text_state(self.cb_auto_text.isChecked())
-        self.sw_accent._set(c.get("accent", DEFAULT_ACCENT))
-        self.ed_palette.setText(", ".join(c.get("task_colors", [])))
-        self._panel_state()
-        self._reload_cals()
+        self._loading = True
+        try:
+            c = self.cfg
+            self.cb_show_clock.setChecked(bool(c.get("show_clock", True)))
+            self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
+            self.cb_clock_drag.setChecked(bool(c.get("clock_draggable", True)))
+            self.spin_interval.setValue(int(c.get("sync_interval_minutes", 5)))
+            self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
+            self.cb_layout.setCurrentIndex(max(0, self.cb_layout.findData(c.get("layout", "corner"))))
+            self.sl_opacity.setValue(int(round(float(c.get("opacity", 0.0)) * 100)))
+            self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
+            self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
+            self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
+            self.cb_icons_on_top.setChecked(bool(c.get("keep_icons_on_top", False)))
+            self.cb_view.setCurrentIndex(max(0, self.cb_view.findData(c.get("view", "month"))))
+            if self.cb_startup.isEnabled():
+                self.cb_startup.setChecked(bool(c.get("start_with_windows", False)))
+            self.cb_dark_mode.setChecked(bool(c.get("dark_mode", False)))
+            f = c.get("font_family", "System")
+            if self.cb_font.findData(f) < 0:
+                self.cb_font.addItem(f, f)
+            self.cb_font.setCurrentIndex(self.cb_font.findData(f))
+            self.spin_scale.setValue(float(c.get("font_scale", 1.0)))
+            self.cb_screen.setCurrentIndex(min(int(c.get("screen_index", 0)),
+                                               max(0, self.cb_screen.count() - 1)))
+            self.cb_panel.setChecked(bool(c.get("gradient_enabled", True)))
+            self.cb_auto_panel.setChecked(bool(c.get("auto_panel", True)))
+            self.sw_start._set(c.get("gradient_start", "#f3efe6"))
+            self.sw_end._set(c.get("gradient_end", "#e3dccb"))
+            self.sw_text._set(c.get("text_color", "#14161b"))
+            self.cb_auto_text.setChecked(bool(c.get("auto_text", True)))
+            self.cb_auto_accent.setChecked(bool(c.get("auto_accent", True)))
+            self.sw_accent._set(c.get("accent", DEFAULT_ACCENT))
+            self.ed_palette.setText(", ".join(c.get("task_colors", [])))
+            self._panel_state()
+            self._reload_cals()
+        finally:
+            self._loading = False
+        self._update_preview()
+
+    def refresh_from(self, cfg):
+        """The tray menu changed a setting: show it here too.
+
+        Only the settings the tray changed are taken; anything you were
+        still editing here stays as it was.
+        """
+        base = getattr(self, "_base", {})
+        changed = {k: v for k, v in cfg.items()
+                   if not str(k).startswith("_") and base.get(k) != v}
+        dirty = getattr(self, "_dirty", False)
+        mine = self.collect() if dirty else dict(self.cfg)
+        mine.update(changed)
+        self.cfg = mine
+        self.calendars = [dict(c) for c in self.cfg.get("calendars", [])]
+        self.load_values()
+        self._base = {k: v for k, v in cfg.items() if not str(k).startswith("_")}
+        self._set_dirty(dirty)
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.load_values()
-        apply_dark_title_bar(self)
-        if self.cfg.get("dark_mode"):
-            self.setStyleSheet("QWidget{background:#1a1a1a;color:#f3efe6;}")
-        self._init_preview()
-        self._wire_preview()
+        self._restyle(self.cb_dark_mode.isChecked())
         self._update_preview()
 
     # ---------- calendars list ----------
@@ -786,7 +947,7 @@ class SettingsWindow(QDialog):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if cal.get("enabled", True)
                                else Qt.CheckState.Unchecked)
-            item.setForeground(QColor(cal.get("color", ACCENT)))
+            item.setIcon(_swatch_icon(cal.get("color", ACCENT)))
             self.lst_cal.addItem(item)
         self.lst_cal.blockSignals(False)
         self._google_state()
@@ -873,6 +1034,7 @@ class SettingsWindow(QDialog):
         i = self.lst_cal.row(item)
         if 0 <= i < len(self.calendars):
             self.calendars[i]["enabled"] = item.checkState() == Qt.CheckState.Checked
+            self._set_dirty(True)
 
     def _type_changed(self, *args):
         is_google = self.cb_cal_type.currentData() == "google"
@@ -902,12 +1064,14 @@ class SettingsWindow(QDialog):
         self.ed_cal_name.clear()
         self.ed_cal_value.clear()
         self._reload_cals()
+        self._set_dirty(True)
 
     def _remove_cal(self):
         i = self.lst_cal.currentRow()
         if 0 <= i < len(self.calendars):
             del self.calendars[i]
             self._reload_cals()
+            self._set_dirty(True)
 
     def _sync_now(self):
         self._apply(quiet=True)
@@ -919,24 +1083,38 @@ class SettingsWindow(QDialog):
 
     def _clean_now(self):
         n = dedupe_all()
-        QMessageBox.information(self, "Duplicates", f"Removed {n} duplicate task(s).")
-        if self.on_apply:
-            self.on_apply(self.cfg)
+        QMessageBox.information(self, "Duplicates",
+                                f"Removed {n} duplicate task{'' if n == 1 else 's'}.")
+        self._refresh_overlay()
 
     def _open_day(self):
         date_str = self.ed_date.date().toString("yyyy-MM-dd")
-        dlg = DayDetailDialog(self, date_str, self.cfg)
+        dlg = DayDetailDialog(self, date_str, self.collect())
         dlg.exec()
-        if self.on_apply:
-            self.on_apply(self.cfg)
+        self._refresh_overlay()
+        self.preview.update()
+
+    def _refresh_overlay(self):
+        """Tasks changed: redraw the desktop widget with its own settings."""
+        try:
+            from config import load as _load
+            if self.on_apply:
+                self.on_apply(_load())
+        except Exception:
+            pass
 
     def _reset_clock(self):
         self.cfg["clock_pos"] = None
+        self.cfg["clock_positions"] = {}
+        self._apply(quiet=True)
+        self._update_preview()
+        self.lbl_state.setText("Clock moved back")
 
     def _reset_layout(self):
         self.cfg["window_pos"] = None
-        if self.on_apply:
-            self.on_apply(self.cfg)
+        self._apply(quiet=True)
+        self._update_preview()
+        self.lbl_state.setText("Moved back to the corner")
 
     # ---------- save ----------
     def collect(self):
@@ -955,16 +1133,19 @@ class SettingsWindow(QDialog):
         c["view"] = self.cb_view.currentData() or "month"
         c["start_with_windows"] = self.cb_startup.isChecked()
         c["dark_mode"] = self.cb_dark_mode.isChecked()
-        c["font_family"] = self.cb_font.currentText() or "Segoe UI"
+        c["font_family"] = self.cb_font.currentData() or "System"
         c["font_scale"] = float(self.spin_scale.value())
         c["screen_index"] = max(0, self.cb_screen.currentIndex())
         c["gradient_enabled"] = self.cb_panel.isChecked()
+        c["auto_panel"] = self.cb_auto_panel.isChecked()
         c["gradient_start"] = self.sw_start.color
         c["gradient_end"] = self.sw_end.color
         c["text_color"] = self.sw_text.color
         c["auto_text"] = self.cb_auto_text.isChecked()
+        c["auto_accent"] = self.cb_auto_accent.isChecked()
         c["accent"] = self.sw_accent.color
-        palette = [p.strip() for p in self.ed_palette.text().split(",") if p.strip()]
+        palette = [p.strip() for p in self.ed_palette.text().split(",")
+                   if p.strip() and QColor(p.strip()).isValid()]
         if palette:
             c["task_colors"] = palette
         c["calendars"] = [dict(x) for x in self.calendars]
@@ -975,15 +1156,33 @@ class SettingsWindow(QDialog):
 
     def _apply(self, quiet=False):
         self.cfg = self.collect()
+        self._base = dict(self.cfg)
         save_config(self.cfg)
         if self.cb_startup.isEnabled():
             set_startup(self.cb_startup.isChecked())
         if self.on_apply:
-            self.on_apply(self.cfg)
+            self.on_apply(dict(self.cfg))
+        self._set_dirty(False)
         if not quiet:
-            self.btn_apply.setEnabled(False)
+            self.lbl_state.setText("Saved")
         return self.cfg
 
     def _save(self):
         self._apply()
         self.accept()
+
+    def reject(self):
+        if getattr(self, "_dirty", False):
+            ask = QMessageBox(self)
+            ask.setWindowTitle("Unsaved changes")
+            ask.setText("Save your changes before closing?")
+            ask.setStandardButtons(QMessageBox.StandardButton.Save |
+                                   QMessageBox.StandardButton.Discard |
+                                   QMessageBox.StandardButton.Cancel)
+            ask.setDefaultButton(QMessageBox.StandardButton.Save)
+            answer = ask.exec()
+            if answer == QMessageBox.StandardButton.Cancel:
+                return
+            if answer == QMessageBox.StandardButton.Save:
+                self._apply(quiet=True)
+        super().reject()

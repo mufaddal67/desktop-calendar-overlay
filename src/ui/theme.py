@@ -1,27 +1,56 @@
-"""Shared look for every window: the same warm paper and ink as the website."""
+"""Shared look for every app window: clean neutral surfaces, one accent.
+
+Light and dark palettes share one stylesheet template. settings_qss() fills
+it in; every window and the tray menu use it, so they all match.
+"""
 import sys
 
-# Palette, copied from the website stylesheet so both match.
-PAPER = "#f3efe6"
-PAPER_2 = "#ece6d9"
-PAPER_3 = "#e3dccb"
-CARD = "#faf6ec"
-INK = "#17160f"
-INK_2 = "#2b2921"
-MUTED = "#6d6759"
-MUTED_2 = "#8c8575"
-LINE = "rgba(23, 22, 15, 0.13)"
-LINE_SOFT = "rgba(23, 22, 15, 0.07)"
-ACCENT = "#c1442e"
-ACCENT_2 = "#a5361f"
-SAGE = "#3f5d4b"
+LIGHT = {
+    "bg": "#f5f6f8",
+    "surface": "#ffffff",
+    "surface2": "#eef0f3",
+    "surface3": "#e3e6eb",
+    "ink": "#111318",
+    "ink2": "#2a2e36",
+    "muted": "#646b78",
+    "muted2": "#9399a5",
+    "line": "rgba(17, 19, 24, 0.10)",
+    "lineSoft": "rgba(17, 19, 24, 0.06)",
+    "lineStrong": "rgba(17, 19, 24, 0.22)",
+    "field": "#ffffff",
+}
 
+DARK = {
+    "bg": "#121317",
+    "surface": "#1a1c21",
+    "surface2": "#23262d",
+    "surface3": "#2d3139",
+    "ink": "#f3f4f6",
+    "ink2": "#d8dbe1",
+    "muted": "#9aa2ae",
+    "muted2": "#6c7380",
+    "line": "rgba(255, 255, 255, 0.09)",
+    "lineSoft": "rgba(255, 255, 255, 0.05)",
+    "lineStrong": "rgba(255, 255, 255, 0.22)",
+    "field": "#15171b",
+}
+
+ACCENT = "#5b8cff"
 DEFAULT_ACCENT = ACCENT
-DEFAULT_TEXT = "#1c1a17"
+DEFAULT_TEXT = "#14161b"
 
-SERIF = '"Georgia", "Iowan Old Style", serif'
-SANS = '"Segoe UI", "Inter Tight", sans-serif'
-MONO = '"Cascadia Mono", "JetBrains Mono", Consolas, monospace'
+# Older names, kept so existing imports still work.
+PAPER = LIGHT["bg"]
+CARD = LIGHT["surface"]
+INK = LIGHT["ink"]
+MUTED = LIGHT["muted"]
+SAGE = "#3ecf8e"
+
+SANS = ('"Segoe UI Variable Text", "Segoe UI", "SF Pro Text", '
+        '"Helvetica Neue", "Inter", sans-serif')
+DISPLAY = ('"Segoe UI Variable Display", "Segoe UI", "SF Pro Display", '
+           '"Helvetica Neue", "Inter", sans-serif')
+MONO = '"Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, monospace'
 
 _QSS = """
 QWidget {
@@ -29,177 +58,255 @@ QWidget {
     font-family: @sans;
     font-size: 13px;
 }
-QDialog, QMessageBox, QProgressDialog { background: @paper; }
+QDialog, QMessageBox, QProgressDialog, QInputDialog { background: @bg; }
 
-QLabel#AppTitle {
-    font-family: @serif; font-size: 28px; color: @ink;
-}
+QLabel#AppTitle { font-family: @display; font-size: 17px; font-weight: 600; color: @ink; }
 QLabel#AppSubtitle { color: @muted; font-size: 12px; }
-QLabel#Hint { color: @muted2; font-size: 11px; }
+QLabel#PageTitle { font-family: @display; font-size: 20px; font-weight: 600; color: @ink; }
+QLabel#Hint { color: @muted; font-size: 12px; }
 QLabel#TabIntro { color: @muted; font-size: 12px; }
-QLabel#FieldHint { color: @muted2; font-size: 11px; }
-QLabel#DayTitle { font-family: @serif; font-size: 22px; color: @ink; }
-QLabel#DaySubtitle { color: @muted; font-size: 11px; }
-
-/* ---------- tabs: pill, dark when selected ---------- */
-QTabWidget::pane { border: none; background: transparent; }
-QTabWidget::tab-bar { alignment: left; }
-QTabBar::tab {
-    background: transparent; color: @muted;
-    padding: 7px 16px; margin: 0 6px 0 0;
-    border: 1px solid transparent; border-radius: 999px;
-    font-size: 12px; letter-spacing: 0.2px;
+QLabel#FieldHint { color: @muted; font-size: 11px; }
+QLabel#DayTitle { font-family: @display; font-size: 20px; font-weight: 600; color: @ink; }
+QLabel#DaySubtitle { color: @muted; font-size: 12px; }
+QLabel#SectionTitle {
+    color: @muted; font-size: 11px; font-weight: 600; letter-spacing: 0.8px;
 }
-QTabBar::tab:hover { color: @ink; background: @paper2; }
-QTabBar::tab:selected {
-    background: @ink; color: @paper; border-color: @ink;
-}
+QLabel#PreviewCaption { color: @muted; font-size: 11px; }
 
-/* ---------- settings sidebar: round bubbles in a column ---------- */
+/* ---------- sidebar ---------- */
+QFrame#Sidebar { background: @surface; border-right: 1px solid @line; }
 QListWidget#NavSidebar {
     background: transparent; border: none; padding: 0; outline: none;
 }
 QListWidget#NavSidebar::item {
-    color: @muted; font-size: 12px;
-    padding: 9px 14px; margin: 3px 0;
-    border: 1px solid transparent; border-radius: 999px;
+    color: @muted; font-size: 13px;
+    padding: 9px 12px; margin: 1px 0;
+    border: none; border-radius: 8px;
 }
-QListWidget#NavSidebar::item:hover { background: @paper2; color: @ink; }
-QListWidget#NavSidebar::item:selected { background: @ink; color: @paper; }
-QPushButton#BackLink {
-    background: transparent; border: none; color: @muted;
-    text-align: left; padding: 3px 2px; font-size: 12px;
+QListWidget#NavSidebar::item:hover { background: @surface2; color: @ink; }
+QListWidget#NavSidebar::item:selected {
+    background: @accentSoft; color: @ink; font-weight: 600;
 }
-QPushButton#BackLink:hover { background: transparent; color: @ink; }
 QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 
 /* ---------- cards ---------- */
+QFrame#Card {
+    background: @surface; border: 1px solid @line; border-radius: 12px;
+}
+QFrame#PreviewPanel {
+    background: @surface; border-left: 1px solid @line;
+}
+QFrame#Footer { background: @surface; border-top: 1px solid @line; }
 QGroupBox {
-    background: @card;
+    background: @surface;
     border: 1px solid @line;
-    border-radius: 14px;
-    margin-top: 30px;
-    padding: 22px 16px 14px 16px;
-    font-family: @serif; font-size: 15px; color: @ink;
+    border-radius: 12px;
+    margin-top: 26px;
+    padding: 16px 16px 14px 16px;
+    font-size: 13px; font-weight: 600; color: @ink;
 }
 QGroupBox::title {
     subcontrol-origin: margin; subcontrol-position: top left;
-    left: 12px; top: 6px; padding: 0 4px;
+    left: 4px; top: 4px; padding: 0 2px;
     background: transparent;
 }
 
 /* ---------- buttons ---------- */
 QPushButton {
-    background: @card; border: 1px solid @line; border-radius: 9px;
-    padding: 7px 14px; color: @ink2;
+    background: @surface; border: 1px solid @line; border-radius: 8px;
+    padding: 7px 14px; color: @ink2; font-weight: 500;
 }
-QPushButton:hover { background: #ffffff; border-color: rgba(23, 22, 15, 0.28); }
-QPushButton:pressed { background: @paper2; }
+QPushButton:hover { background: @surface2; border-color: @lineStrong; }
+QPushButton:pressed { background: @surface3; }
 QPushButton:disabled { color: @muted2; border-color: @lineSoft; background: transparent; }
 QPushButton#Primary {
-    background: @accent; color: #ffffff; border: 1px solid @accent;
-    font-weight: 600; padding: 8px 20px;
+    background: @accent; color: @onAccent; border: 1px solid @accent;
+    font-weight: 600; padding: 7px 18px;
 }
-QPushButton#Primary:hover { background: @accent2; border-color: @accent2; }
-QPushButton#Primary:pressed { background: @accent2; }
-QPushButton#Danger { color: @accent2; }
+QPushButton#Primary:hover { background: @accentHover; border-color: @accentHover; }
+QPushButton#Primary:pressed { background: @accentHover; }
+QPushButton#Danger { color: #e5484d; }
+QPushButton#Danger:hover { background: rgba(229, 72, 77, 0.10); border-color: rgba(229, 72, 77, 0.4); }
+QPushButton#Ghost { background: transparent; border: none; color: @muted; }
+QPushButton#Ghost:hover { color: @ink; background: @surface2; }
 
 /* ---------- inputs ---------- */
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {
-    background: #ffffff; border: 1px solid @line; border-radius: 9px;
-    padding: 6px 10px; color: @ink2;
-    selection-background-color: @accent; selection-color: #ffffff;
+    background: @field; border: 1px solid @line; border-radius: 8px;
+    padding: 6px 10px; color: @ink2; min-height: 18px;
+    selection-background-color: @accent; selection-color: @onAccent;
 }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover,
+QDoubleSpinBox:hover, QDateEdit:hover { border-color: @lineStrong; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
-QDoubleSpinBox:focus, QDateEdit:focus { border-color: @accent; }
-QLineEdit::placeholder { color: @muted2; }
-QComboBox::drop-down { border: none; width: 20px; }
+QDoubleSpinBox:focus, QDateEdit:focus { border: 1px solid @accent; }
+QComboBox::drop-down { border: none; width: 22px; }
 QComboBox QAbstractItemView {
-    background: #ffffff; border: 1px solid @line;
-    selection-background-color: @paper3; selection-color: @ink;
-    outline: none;
+    background: @surface; border: 1px solid @line; border-radius: 8px;
+    selection-background-color: @accentSoft; selection-color: @ink;
+    outline: none; padding: 4px;
 }
 QSpinBox::up-button, QSpinBox::down-button,
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
 QDateEdit::up-button, QDateEdit::down-button {
-    width: 15px; border: none; background: transparent;
+    width: 16px; border: none; background: transparent;
 }
 
-QCheckBox { spacing: 9px; }
+QCheckBox { spacing: 10px; color: @ink2; }
 QCheckBox::indicator {
     width: 16px; height: 16px; border-radius: 5px;
-    border: 1px solid rgba(23, 22, 15, 0.30); background: #ffffff;
+    border: 1px solid @lineStrong; background: @field;
 }
 QCheckBox::indicator:hover { border-color: @accent; }
 QCheckBox::indicator:checked { background: @accent; border-color: @accent; }
+QCheckBox:disabled { color: @muted2; }
 
-QSlider::groove:horizontal { height: 4px; background: @paper3; border-radius: 2px; }
+QSlider::groove:horizontal { height: 4px; background: @surface3; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
 QSlider::handle:horizontal {
-    background: @ink; width: 14px; margin: -6px 0; border-radius: 7px;
+    background: #ffffff; border: 1px solid @lineStrong;
+    width: 16px; height: 16px; margin: -7px 0; border-radius: 8px;
 }
+QSlider::handle:horizontal:hover { border-color: @accent; }
 
 QListWidget {
-    background: #ffffff; border: 1px solid @line;
-    border-radius: 12px; padding: 6px; outline: none;
+    background: @field; border: 1px solid @line;
+    border-radius: 10px; padding: 4px; outline: none;
 }
-QListWidget::item { padding: 7px 6px; border-radius: 8px; }
-QListWidget::item:hover { background: @paper; }
-QListWidget::item:selected { background: @paper3; color: @ink; }
+QListWidget::item { padding: 8px 8px; border-radius: 6px; }
+QListWidget::item:hover { background: @surface2; }
+QListWidget::item:selected { background: @accentSoft; color: @ink; }
 
 QMenu {
-    background: @card; border: 1px solid @line;
-    border-radius: 12px; padding: 6px;
+    background: @surface; border: 1px solid @line;
+    border-radius: 10px; padding: 5px;
 }
-QMenu::item { padding: 7px 26px 7px 14px; border-radius: 7px; }
-QMenu::item:selected { background: @ink; color: @paper; }
-QMenu::separator { height: 1px; background: @lineSoft; margin: 6px 8px; }
+QMenu::item { padding: 7px 28px 7px 12px; border-radius: 6px; color: @ink2; }
+QMenu::item:selected { background: @accentSoft; color: @ink; }
+QMenu::item:disabled { color: @muted; }
+QMenu::separator { height: 1px; background: @line; margin: 5px 6px; }
+QMenu::indicator { width: 14px; height: 14px; left: 6px; }
 
 QToolTip {
-    background: @ink; color: @paper;
-    border: 1px solid @ink; border-radius: 7px; padding: 4px 8px;
+    background: @ink; color: @bg;
+    border: none; border-radius: 6px; padding: 5px 8px;
 }
-QScrollBar:vertical {
-    background: transparent; width: 10px; margin: 2px;
-}
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical {
-    background: rgba(23, 22, 15, 0.22); border-radius: 5px; min-height: 26px;
+    background: @lineStrong; border-radius: 4px; min-height: 26px;
 }
-QScrollBar::handle:vertical:hover { background: rgba(23, 22, 15, 0.38); }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 
-QCalendarWidget QWidget { alternate-background-color: @paper2; }
+QCalendarWidget QWidget { alternate-background-color: @surface2; }
 QCalendarWidget QAbstractItemView {
-    background: #ffffff; selection-background-color: @accent;
-    selection-color: #ffffff; outline: none;
+    background: @surface; selection-background-color: @accent;
+    selection-color: @onAccent; outline: none;
 }
 QCalendarWidget QToolButton { color: @ink2; background: transparent; }
-QCalendarWidget QToolButton:hover { background: @paper2; border-radius: 7px; }
+QCalendarWidget QToolButton:hover { background: @surface2; border-radius: 6px; }
 
-QFrame#Hairline { background: @lineSoft; max-height: 1px; border: none; }
+QFrame#Hairline { background: @line; max-height: 1px; border: none; }
 """
 
 
-def settings_qss(accent=DEFAULT_ACCENT):
-    """Paper-and-ink stylesheet used by every app window and menu."""
+def _glyphs(ink, on_accent):
+    """Small SVG icons for ticks and arrows, written once to a temp folder.
+
+    Qt stylesheets only take images by file path, and a styled check box or
+    combo box drops its built-in tick and arrow.
+    """
+    import os
+    import tempfile
+    folder = os.path.join(tempfile.gettempdir(), "desktop_calendar_ui")
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except Exception:
+        return {}
+    shapes = {
+        "check": ('<path d="M3.5 8.5l3 3 6-7" fill="none" stroke="{c}" '
+                  'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "down": ('<path d="M4 6l4 4 4-4" fill="none" stroke="{c}" '
+                 'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "up": ('<path d="M4 10l4-4 4 4" fill="none" stroke="{c}" '
+               'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+        "right": ('<path d="M6 4l4 4-4 4" fill="none" stroke="{c}" '
+                  'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+    }
+    colours = {"check": on_accent, "menucheck": ink, "down": ink, "up": ink,
+               "right": ink}
+    out = {}
+    for name, colour in colours.items():
+        shape = shapes["check" if name == "menucheck" else name]
+        tag = colour.strip("#")
+        path = os.path.join(folder, f"{name}_{tag}.svg")
+        if not os.path.exists(path):
+            try:
+                with open(path, "w") as f:
+                    f.write('<svg xmlns="http://www.w3.org/2000/svg" width="16" '
+                            'height="16" viewBox="0 0 16 16">'
+                            + shape.replace("{c}", colour) + "</svg>")
+            except Exception:
+                continue
+        out[name] = path.replace("\\", "/")
+    return out
+
+
+def _glyph_qss(ink, on_accent):
+    g = _glyphs(ink, on_accent)
+    if not g:
+        return ""
+    rules = []
+    if "check" in g:
+        rules.append("QCheckBox::indicator:checked { image: url(%s); }" % g["check"])
+    if "menucheck" in g:
+        rules.append("QMenu::indicator:checked { image: url(%s); }" % g["menucheck"])
+    if "down" in g:
+        rules.append("QComboBox::down-arrow, QDateEdit::down-arrow { image: url(%s); "
+                     "width: 12px; height: 12px; }" % g["down"])
+        rules.append("QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(%s); "
+                     "width: 10px; height: 10px; }" % g["down"])
+    if "up" in g:
+        rules.append("QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(%s); "
+                     "width: 10px; height: 10px; }" % g["up"])
+    if "right" in g:
+        rules.append("QMenu::right-arrow { image: url(%s); width: 12px; height: 12px; }"
+                     % g["right"])
+    return "\n".join(rules)
+
+
+def _rgba(color, alpha):
+    from PyQt6.QtGui import QColor
+    c = QColor(color)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {alpha})"
+
+
+def palette(dark=False):
+    return DARK if dark else LIGHT
+
+
+def settings_qss(accent=DEFAULT_ACCENT, dark=False):
+    """The stylesheet used by every app window and menu."""
+    from PyQt6.QtGui import QColor
     a = QColor_valid(accent) or DEFAULT_ACCENT
-    return (_QSS.replace("@accent2", ACCENT_2)
-                 .replace("@accent", a)
-                 .replace("@ink2", INK_2)
-                 .replace("@ink", INK)
-                 .replace("@muted2", MUTED_2)
-                 .replace("@muted", MUTED)
-                 .replace("@paper3", PAPER_3)
-                 .replace("@paper2", PAPER_2)
-                 .replace("@paper", PAPER)
-                 .replace("@card", CARD)
-                 .replace("@lineSoft", LINE_SOFT)
-                 .replace("@line", LINE)
-                 .replace("@serif", SERIF)
-                 .replace("@mono", MONO)
-                 .replace("@sans", SANS))
+    pal = palette(dark)
+    hover = QColor(a).lighter(112) if dark else QColor(a).darker(112)
+    values = dict(pal)
+    values.update({
+        "accentHover": hover.name(),
+        "accentSoft": _rgba(a, 0.22 if dark else 0.13),
+        "accent": a,
+        "onAccent": ink_for(a),
+        "display": DISPLAY,
+        "sans": SANS,
+        "mono": MONO,
+    })
+    out = _QSS
+    # Longest names first, so "@surface2" is not eaten by "@surface".
+    for key in sorted(values, key=len, reverse=True):
+        out = out.replace("@" + key, values[key])
+    return out + _glyph_qss(pal["muted"], ink_for(a))
 
 
 def QColor_valid(value):
@@ -216,17 +323,17 @@ def ink_for(accent):
     if not c.isValid():
         return "#ffffff"
     lum = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
-    return "#17160f" if lum > 150 else "#ffffff"
+    return "#111318" if lum > 165 else "#ffffff"
 
 
-def apply_dark_title_bar(widget):
-    """Windows only: use a light title bar to match the paper window."""
+def apply_dark_title_bar(widget, dark=False):
+    """Windows only: match the title bar to the window (light or dark)."""
     if sys.platform != "win32":
         return
     try:
         import ctypes
         hwnd = int(widget.winId())
-        value = ctypes.c_int(0)
+        value = ctypes.c_int(1 if dark else 0)
         ctypes.windll.dwmapi.DwmSetWindowAttribute(
             hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
     except Exception:
