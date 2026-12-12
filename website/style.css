@@ -20,7 +20,7 @@
   --sage: #3f5d4b;
   --dark: #12110e;
   --dark-2: #191813;
-  --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --serif: "Limelight", "Iowan Old Style", Georgia, serif;
   --sans: "Inter Tight", "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --wrap: 1160px;
@@ -72,7 +72,7 @@ code {
 }
 
 /* ---------- Type ---------- */
-h1, h2, h3, h4 { font-weight: 400; color: var(--ink); line-height: 1.06; }
+h1, h2, h3, h4 { font-weight: 400; color: var(--ink); line-height: 1.06; text-transform: uppercase; }
 h1 {
   font-family: var(--serif);
   font-size: clamp(3rem, 6.4vw, 5.5rem);
@@ -280,7 +280,7 @@ h1 em, .h2 em {
   align-items: center;
   padding-bottom: 76px;
 }
-.hero-copy { max-width: 560px; }
+.hero-copy { max-width: 680px; }
 .hero-copy h1 { margin-bottom: 22px; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
 .hero-meta {
@@ -558,7 +558,7 @@ h1 em, .h2 em {
   align-self: start;
 }
 .side-label .num { color: var(--accent); }
-.why-copy .h2 { max-width: 22ch; margin-bottom: 26px; }
+.why-copy .h2 { max-width: 30ch; margin-bottom: 26px; }
 .why-copy p { color: var(--muted); max-width: 62ch; margin-bottom: 16px; }
 .ticks { list-style: none; margin-top: 22px; display: grid; gap: 9px; }
 .ticks li {
