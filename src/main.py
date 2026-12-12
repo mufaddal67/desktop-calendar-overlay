@@ -38,7 +38,79 @@ def _tray_icon(accent=DEFAULT_ACCENT):
     return QIcon(pm)
 
 
+def _cleanup_old_files():
+    """Remove leftover files from older versions and failed updates."""
+    import tempfile, glob
+    # Temp files left by the updater.
+    for name in ("DesktopCalendar-Windows_new.exe", "dc_update.bat"):
+        try:
+            p = os.path.join(tempfile.gettempdir(), name)
+            if os.path.exists(p):
+                os.remove(p)
+        except Exception:
+            pass
+    # Old exe copies sitting next to the running one (e.g. a downloaded
+    # older version that was never removed).
+    try:
+        if getattr(sys, "frozen", False):
+            folder = os.path.dirname(sys.executable)
+            current = os.path.basename(sys.executable).lower()
+            for p in glob.glob(os.path.join(folder, "DesktopCalendar*.exe")):
+                if os.path.basename(p).lower() == current:
+                    continue
+                try:
+                    os.remove(p)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
+def _ensure_single_instance():
+    """Return True when this is the only running copy.
+
+    A second copy would draw a second tray icon, so it exits at once.
+    """
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            kernel32 = ctypes.windll.kernel32
+            mutex = kernel32.CreateMutexW(None, False,
+                                          "DesktopCalendar_SingleInstance")
+            if mutex and ctypes.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+                return False
+            # Keep the handle alive for the whole process.
+            _ensure_single_instance._mutex = mutex
+            return True
+        except Exception:
+            return True
+    # macOS / others: best-effort lock file.
+    import tempfile
+    try:
+        lock = os.path.join(tempfile.gettempdir(), ".desktop_calendar.lock")
+        if os.path.exists(lock):
+            try:
+                with open(lock) as f:
+                    pid = int(f.read().strip())
+                # Check if that process is still alive.
+                try:
+                    os.kill(pid, 0)
+                    return False
+                except OSError:
+                    pass
+            except Exception:
+                pass
+        with open(lock, "w") as f:
+            f.write(str(os.getpid()))
+        return True
+    except Exception:
+        return True
+
+
 def main():
+    _cleanup_old_files()
+    if not _ensure_single_instance():
+        return
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     try:
@@ -171,7 +243,9 @@ def main():
         def on_update(version, url, notes, asset_url):
             msg = QMessageBox(ov)
             msg.setWindowTitle("Update available")
-            msg.setText("A new version {} is available.\nYou are running {}.".format(version, __version__))
+            msg.setText("A new version {} is available.\nYou are running {}.".format(
+                version.lstrip("v"), __version__))
+            msg.setInformativeText("Do you want to download and install it now?")
             if notes:
                 msg.setDetailedText(notes)
             buttons = QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Cancel
@@ -190,12 +264,15 @@ def main():
         def on_no_update():
             if manual:
                 QMessageBox.information(ov, "Up to date",
-                                        "You are running the latest version ({}).".format(__version__))
+                                        "You already have the latest version ({}).\n"
+                                        "No update is needed.".format(__version__))
 
         def on_fail(err):
             if manual:
                 QMessageBox.warning(ov, "Update check failed",
-                                    "Could not check for updates.\n" + err)
+                                    "Could not check for updates.\n"
+                                    "Please check your internet connection and try again.\n\n"
+                                    + str(err))
 
         thread.update_available.connect(on_update)
         thread.no_update.connect(on_no_update)
@@ -362,11 +439,14 @@ def _download_and_install(asset_url):
     bat_path = os.path.join(tempfile.gettempdir(), "dc_update.bat")
     with open(bat_path, "w") as f:
         f.write("@echo off\n")
-        f.write("timeout /t 2 /nobreak >nul\n")
+        f.write("timeout /t 3 /nobreak >nul\n")
         f.write(":retry\n")
         f.write('del /f /q "{}" >nul 2>&1\n'.format(current_exe))
         f.write('if exist "{}" (timeout /t 1 /nobreak >nul & goto retry)\n'.format(current_exe))
         f.write('move /y "{}" "{}" >nul\n'.format(new_exe, current_exe))
+        # Remove any leftover temp files from older updates.
+        f.write('del /f /q "{}" >nul 2>&1\n'.format(
+            os.path.join(tempfile.gettempdir(), "DesktopCalendar-Windows_new.exe")))
         f.write('start "" "{}"\n'.format(current_exe))
         f.write('del "%~f0"\n')
 

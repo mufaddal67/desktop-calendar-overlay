@@ -10,6 +10,9 @@ python3 -m pip install --upgrade pip
 python3 -m pip install -r mac/requirements-mac.txt
 python3 -m pip install pyinstaller
 
+echo "Making macOS icon..."
+sips -s format icns assets/icon.png --out assets/icon.icns
+
 echo "Building .app bundle..."
 python3 -m PyInstaller \
   --noconfirm \
@@ -17,6 +20,9 @@ python3 -m PyInstaller \
   --name "Desktop Calendar" \
   --paths src \
   --hidden-import version \
+  --collect-all certifi \
+  --icon assets/icon.icns \
+  --add-data "assets:assets" \
   mac/main.py
 
 echo ""

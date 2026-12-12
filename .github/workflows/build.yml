@@ -23,7 +23,7 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
       - name: Build Windows exe
-        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --icon assets/icon.ico --add-data "assets;assets" src/main.py
+        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --collect-all certifi --icon assets/icon.ico --add-data "assets;assets" src/main.py
       - name: Zip the exe
         run: Compress-Archive -Path dist/DesktopCalendar-Windows.exe -DestinationPath dist/DesktopCalendar-Windows.zip
       - name: Upload artifact
@@ -49,7 +49,7 @@ jobs:
       - name: Make macOS icon
         run: sips -s format icns assets/icon.png --out assets/icon.icns
       - name: Build macOS app
-        run: python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" --paths src --hidden-import version --icon assets/icon.icns --add-data "assets:assets" mac/main.py
+        run: python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" --paths src --hidden-import version --collect-all certifi --icon assets/icon.icns --add-data "assets:assets" mac/main.py
       - name: Zip app
         run: cd dist && zip -r DesktopCalendar-macOS.zip "Desktop Calendar.app"
       - name: Upload artifact
