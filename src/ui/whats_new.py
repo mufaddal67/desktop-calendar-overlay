@@ -1,6 +1,10 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.3.1": [
+        "The app now opens on sign-in by default.",
+        "It is registered in the Start menu so you can open it when closed.",
+    ],
     "1.3.0": [
         "Apple iCloud sign-in added (app-specific password).",
         "Settings backup added; faster sync (5 min); dark mode toggle.",

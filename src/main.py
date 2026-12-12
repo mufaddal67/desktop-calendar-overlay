@@ -45,6 +45,14 @@ def main():
     _config_path = _os.path.join(_os.path.expanduser("~"), ".desktop_calendar.json")
     _first_run = not _os.path.exists(_config_path)
     cfg = load_config()
+    # Open on sign-in by default, so the calendar is there after a reboot.
+    if _first_run:
+        cfg["start_with_windows"] = True
+        try:
+            from ui.startup import set_enabled as _set_startup
+            _set_startup(True)
+        except Exception:
+            pass
     # Make sure the app shows up in the Start menu / Spotlight even when it
     # is not running.
     try:

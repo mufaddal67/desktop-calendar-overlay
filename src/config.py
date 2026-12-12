@@ -11,7 +11,7 @@ LOOK_VERSION = 2
 DEFAULTS = {
     "layout": "corner",          # corner | fullwall | tray
     "view": "month",             # month | week
-    "start_with_windows": False,  # add the app to the Windows sign-in list
+    "start_with_windows": True,   # add the app to the Windows sign-in list
     "last_run_version": "",       # used to show the notes once after an update
     "font_family": "Segoe UI",
     "font_scale": 1.0,

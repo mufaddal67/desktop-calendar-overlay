@@ -3,6 +3,11 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.3.1
+
+- The app opens on sign-in by default.
+- The app is registered in the Start menu.
+
 ## 1.3.0
 
 - Apple iCloud sign-in with an app-specific password.
