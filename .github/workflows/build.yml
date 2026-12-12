@@ -45,11 +45,34 @@ jobs:
         run: |
           python3 -m pip install --upgrade pip
           pip3 install -r mac/requirements-mac.txt
-          pip3 install pyinstaller
+          pip3 install pyinstaller pillow
       - name: Make macOS icon
-        run: sips -s format icns assets/icon.png --out assets/icon.icns
+        continue-on-error: true
+        run: |
+          if command -v sips >/dev/null 2>&1; then
+            sips -s format icns assets/icon.png --out assets/icon.icns || true
+          fi
+          if [ ! -f assets/icon.icns ]; then
+            python3 - << 'PY'
+            try:
+                from PIL import Image
+                im = Image.open('assets/icon.png')
+                im.save('assets/icon.icns', format='ICNS')
+                print('created icns with Pillow')
+            except Exception as e:
+                print('Pillow icns failed:', e)
+            PY
+          fi
       - name: Build macOS app
-        run: python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" --paths src --hidden-import version --collect-all certifi --icon assets/icon.icns --add-data "assets:assets" mac/main.py
+        run: |
+          if [ -f assets/icon.icns ]; then
+            ICON_ARG="--icon assets/icon.icns"
+          else
+            ICON_ARG=""
+          fi
+          python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" \
+            --paths src --hidden-import version --collect-all certifi \
+            $ICON_ARG --add-data "assets:assets" mac/main.py
       - name: Zip app
         run: cd dist && zip -r DesktopCalendar-macOS.zip "Desktop Calendar.app"
       - name: Upload artifact
