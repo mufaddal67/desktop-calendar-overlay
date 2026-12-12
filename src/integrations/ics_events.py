@@ -127,6 +127,8 @@ def _simple(text, source, default_color):
     for block in text.split("BEGIN:VEVENT"):
         if "END:VEVENT" not in block:
             continue
+        if re.search(r"^STATUS:\s*CANCELLED", block, re.M | re.I):
+            continue
         m = re.search(r"^SUMMARY[^:\n]*:(.*)$", block, re.M)
         summary = _unescape(m.group(1)) if m else ""
         m = re.search(r"^DTSTART[^:\n]*:(\d{8})(?:T(\d{6})(Z?))?", block, re.M)

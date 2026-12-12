@@ -32,6 +32,16 @@ section that matches the tag into the release page on GitHub.
   example Outlook and a shared link) no longer vanish for a while when one
   of them is turned off. Outlook sync waits and retries when Microsoft
   says it is busy.
+- Sync fixes found in testing:
+  - Ticking off a synced event (Google, Outlook, Apple, links) now stays
+    ticked after the next sync, also when the event is in two calendars.
+  - Outlook all-day events made in another time zone (common in the Gulf,
+    Asia and the Americas) no longer show a day early.
+  - Zoom, Teams or Meet links written in an Outlook event's text now get
+    the Join Now button too.
+  - Ticking, editing or deleting in a day's list while a sync runs no longer
+    changes the wrong task.
+  - Cancelled events stay hidden even when a feed can only be read simply.
 - Tasks are saved safely: a sync and a task you add at the same moment no
   longer overwrite each other, a save is never half written, and titles
   with emoji save on every PC.

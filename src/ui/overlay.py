@@ -482,6 +482,9 @@ class DayDetailDialog(QDialog):
             item.setIcon(_swatch_icon(t.get("color") or self.cfg.get("accent")))
             # Keep the place in the full list, so a search cannot mix up tasks.
             item.setData(Qt.ItemDataRole.UserRole, i)
+            # ...and the task itself, in case a sync moves it meanwhile.
+            item.setData(Qt.ItemDataRole.UserRole + 1,
+                         {"time": t.get("time", ""), "title": t.get("title", "")})
             if t.get("source"):
                 item.setToolTip("From: " + str(t.get("source")))
             self.listw.addItem(item)
@@ -501,6 +504,14 @@ class DayDetailDialog(QDialog):
         idx = item.data(Qt.ItemDataRole.UserRole)
         return idx if isinstance(idx, int) else row
 
+    def _expect_of(self, row):
+        """The task as shown in a row (time and title), or None."""
+        item = self.listw.item(row)
+        if item is None:
+            return None
+        t = item.data(Qt.ItemDataRole.UserRole + 1)
+        return t if isinstance(t, dict) else None
+
     def _item_changed(self, item):
         if self._loading:
             return
@@ -508,6 +519,7 @@ class DayDetailDialog(QDialog):
         if idx is None:
             return
         update_task(self.date_str, idx,
+                    expect=self._expect_of(self.listw.row(item)),
                     done=(item.checkState() == Qt.CheckState.Checked))
         done = sum(1 for i in range(self.listw.count())
                    if self.listw.item(i).checkState() == Qt.CheckState.Checked)
@@ -551,7 +563,9 @@ class DayDetailDialog(QDialog):
         title = self.title.text().strip()
         if idx is None or not title:
             return
-        update_task(self.date_str, idx, title=title,
+        update_task(self.date_str, idx,
+                    expect=self._expect_of(self.listw.currentRow()),
+                    title=title,
                     time=self.time.text().strip(),
                     color=self.color.currentData() or self.cfg.get("accent"))
         self._refresh()
@@ -559,7 +573,8 @@ class DayDetailDialog(QDialog):
     def _del(self):
         idx = self._index_of(self.listw.currentRow())
         if idx is not None:
-            delete_task(self.date_str, idx)
+            delete_task(self.date_str, idx,
+                        expect=self._expect_of(self.listw.currentRow()))
             self._refresh()
 
 

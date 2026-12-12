@@ -85,9 +85,16 @@ def _dedupe_list(tasks):
             order.append(t)
             continue
         # duplicate: a manual task wins over a synced one
+        winner, loser = current, t
         if current.get("source") and not t.get("source"):
-            seen[key] = t
-            order[order.index(current)] = t
+            winner, loser = t, current
+        # ticked off in either copy stays ticked off
+        if loser.get("done") and not winner.get("done"):
+            winner = dict(winner, done=True)
+        if winner is not current:
+            seen[key] = winner
+            pos = next(i for i, x in enumerate(order) if x is current)
+            order[pos] = winner
     return order
 
 
@@ -125,6 +132,13 @@ def merge_external(events_by_date, sources=None, dedupe=True):
                 if isinstance(e, dict) and e.get("source"):
                     sources.add(e.get("source"))
     sources = set(sources or ())
+    # Remember which synced events the user ticked off, so a re-sync (which
+    # replaces every event of the source) does not un-tick them.
+    done_keys = set()
+    for d, tasks in data.items():
+        for t in tasks or []:
+            if t.get("done") and t.get("source") in sources:
+                done_keys.add((d, _task_key(t)))
     # remove old external entries only for the sources being updated
     for d in list(data.keys()):
         data[d] = [t for t in data[d]
@@ -133,7 +147,10 @@ def merge_external(events_by_date, sources=None, dedupe=True):
             del data[d]
     for d, evs in (events_by_date or {}).items():
         data.setdefault(d, [])
-        data[d].extend(evs or [])
+        for e in evs or []:
+            if done_keys and isinstance(e, dict) and (d, _task_key(e)) in done_keys:
+                e = dict(e, done=True)
+            data[d].append(e)
     if dedupe:
         for d in list(data.keys()):
             data[d] = _dedupe_list(data[d])
@@ -159,11 +176,30 @@ def prune_sources(active_sources):
         _save_raw(data)
 
 
+def _find(tasks, index, expect):
+    """The index of the task to change, or None.
+
+    ``expect`` is the task as the caller last saw it. A calendar sync can
+    reorder or replace the day's list while a window is open, so when the task
+    at ``index`` is no longer that one, look for it by time and title.
+    """
+    if expect is None:
+        return index if 0 <= index < len(tasks) else None
+    key = _task_key(expect)
+    if 0 <= index < len(tasks) and _task_key(tasks[index]) == key:
+        return index
+    for i, t in enumerate(tasks):
+        if _task_key(t) == key:
+            return i
+    return None
+
+
 @_locked
-def update_task(date_str, index, **changes):
+def update_task(date_str, index, expect=None, **changes):
     """Change fields of one task in place (title, time, color, done)."""
     tasks = tasks_for(date_str)
-    if 0 <= index < len(tasks):
+    index = _find(tasks, index, expect)
+    if index is not None:
         tasks[index].update(changes)
         set_tasks(date_str, tasks)
         return True
@@ -171,8 +207,9 @@ def update_task(date_str, index, **changes):
 
 
 @_locked
-def delete_task(date_str, index):
+def delete_task(date_str, index, expect=None):
     tasks = tasks_for(date_str)
-    if 0 <= index < len(tasks):
+    index = _find(tasks, index, expect)
+    if index is not None:
         del tasks[index]
         set_tasks(date_str, tasks)
