@@ -133,8 +133,20 @@ def _remove_stale_windows_shortcuts():
                 if not candidate and blob:
                     lowblob = blob.lower()
                     # Only treat as stale if it references our own script.
-                    if b"main.py" in lowblob or b"desktopcalendar" in lowblob or b"desktop calendar" in lowblob:
+                    if b"main.py" in lowblob or (
+                            getattr(sys, "frozen", False)
+                            and (b"desktopcalendar" in lowblob
+                                 or b"desktop calendar" in lowblob)):
                         suspicious = True
+                if candidate and not getattr(sys, "frozen", False):
+                    # Run from source: only shortcuts that start Python are
+                    # stale. One to an installed DesktopCalendar.exe is the
+                    # user's Start menu entry and must stay.
+                    lowblob = blob.lower()
+                    py = any(n.encode(enc) in lowblob
+                             for n in ("python", "main.py")
+                             for enc in ("utf-16-le", "latin-1"))
+                    candidate = py
                 try:
                     if candidate or suspicious:
                         os.remove(full)

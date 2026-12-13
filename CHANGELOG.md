@@ -5,6 +5,9 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Fixed: running the app from source (as developers do) deleted the
+  installed app's Start menu shortcut. Only shortcuts that start Python are
+  cleaned up now.
 - The sync status now says why it failed where it can: "sign in again in
   Settings" when every failing calendar needs a sign-in, or "no internet".
 - Smoother clock dragging: the calendar is no longer redrawn and your
