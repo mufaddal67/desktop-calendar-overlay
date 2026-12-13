@@ -1,6 +1,17 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.5": [
+        "With edit mode off, clicks go straight through the calendar to your "
+        "desktop and apps. Its buttons (Sync now, Join, Today, arrows) still "
+        "work.",
+        "New Sync now button, bottom left.",
+        "Colour presets in Settings > Appearance: one click for a whole look.",
+        "Bold, larger text that stands out on any wallpaper.",
+        "Drag the clock and the month title smoothly in edit mode; they snap "
+        "to the corners and the centre.",
+        "Show calendar brings the calendar in front of your apps.",
+    ],
     "1.6.4": [
         "Fixed: on Windows 10 the full-wallpaper calendar could be invisible "
         "when edit mode was off.",

@@ -145,6 +145,24 @@ def _bold_days(cfg):
     return bool(cfg.get("bold_days", True))
 
 
+class _BoldPainter(QPainter):
+    """A painter that draws every text a second time, nudged sideways by a
+    hair, so all of the calendar's text reads bold. Works with any font,
+    including one-weight display fonts that a real bold would smudge."""
+
+    bold = False
+
+    def drawText(self, *args):
+        super().drawText(*args)
+        if not self.bold:
+            return
+        dx = max(0.45, self.font().pointSizeF() * 0.028)
+        self.save()
+        self.translate(dx, 0)
+        super().drawText(*args)
+        self.restore()
+
+
 def _draw_text_bold(p, pt, text, color, font, width=0.75):
     """Text thickened by a thin outline in its own colour. A real bold
     weight smudges a display font like Limelight; this stays crisp."""
@@ -1603,7 +1621,8 @@ class Overlay(QWidget):
         if not self.preview:
             # Pick up tasks added from a dialog or a sync since the last draw.
             self._tasks = None
-        p = QPainter(self)
+        p = _BoldPainter(self)
+        p.bold = _bold_days(self.cfg)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         w, h = self.width(), self.height()
@@ -1631,7 +1650,8 @@ class Overlay(QWidget):
             pm = QPixmap(int(self.width() * dpr), int(self.height() * dpr))
             pm.setDevicePixelRatio(dpr)
             pm.fill(Qt.GlobalColor.transparent)
-            p = QPainter(pm)
+            p = _BoldPainter(pm)
+            p.bold = _bold_days(self.cfg)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             self._draw_background(p, self.width(), self.height())
@@ -1904,7 +1924,9 @@ class Overlay(QWidget):
     def _draw_weekdays(self, p, x0, y, cw, today_col=None):
         cfg = self.cfg
         accent = _accent(cfg)
-        p.setFont(_font(cfg, 8.5 if _is_display(cfg) else 8, QFont.Weight.DemiBold, 1.4))
+        big = 1.12 if _bold_days(cfg) else 1.0
+        p.setFont(_font(cfg, (8.5 if _is_display(cfg) else 8) * big,
+                        QFont.Weight.DemiBold, 1.4))
         names = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
         first = first_weekday(cfg)
         for i in range(7):
@@ -1915,14 +1937,14 @@ class Overlay(QWidget):
             if i == today_col:
                 ink = QColor(accent)
             else:
-                ink = _ink(cfg, (190 if wd >= 5 else 235) if bold
+                ink = _ink(cfg, 250 if bold
                            else (110 if wd >= 5 else 150))
             if bold:
                 font = p.font()
                 fm = QFontMetricsF(font)
                 at = QPointF(cell.center().x() - fm.horizontalAdvance(dn) / 2,
                              cell.y() + (cell.height() + fm.ascent() - fm.descent()) / 2)
-                _draw_text_bold(p, at, dn, ink, font, 0.55)
+                _draw_text_bold(p, at, dn, ink, font, 0.85)
             else:
                 p.setPen(ink)
                 p.drawText(cell, Qt.AlignmentFlag.AlignCenter, dn)

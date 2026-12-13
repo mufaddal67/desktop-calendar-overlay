@@ -937,7 +937,7 @@ class SettingsWindow(QDialog):
             "better on small or high-resolution monitors.")
         self.cb_small_text.setMaximumWidth(140)
         text.form.addRow("Small text", self.cb_small_text)
-        self.cb_bold_days = Toggle("Bold day names and numbers")
+        self.cb_bold_days = Toggle("Bold text, so everything is easy to read")
         text.form.addRow(self.cb_bold_days)
         v.addWidget(text)
 

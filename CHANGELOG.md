@@ -3,10 +3,12 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
-## Unreleased
+## 1.6.5
 
-- Bold day names and numbers: thicker and fully solid, so they stand out
-  instead of looking see-through. Settings > Appearance > Text has a switch.
+- Bold text: everything on the calendar (clock, month title, day names,
+  day numbers, events, the sync line) is drawn bold, and day names and
+  numbers are fully solid, so they stand out instead of looking
+  see-through. The weekday names are a little larger. Settings > Appearance > Text has a switch.
 - Larger text: the month title is a few points bigger, and day names, day
   numbers, events and the sync line are about 20% larger, so they read on
   smaller monitors. Settings > Appearance > Text > Small text sets it
