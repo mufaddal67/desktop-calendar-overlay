@@ -1372,7 +1372,13 @@ class Overlay(QWidget):
             self._tasks = None
             if errors:
                 print("sync error:", "; ".join(errors))
-                self._set_status("Sync error")
+                # Say what is wrong where one cause covers every failure.
+                if all(e.endswith("sign-in needed") for e in errors):
+                    self._set_status("Sync error: sign in again in Settings")
+                elif offline:
+                    self._set_status("Sync error: no internet")
+                else:
+                    self._set_status("Sync error")
                 # No network (just woke, Wi-Fi joining): try again soon
                 # instead of waiting for the next interval. 1, 3, then 10 min.
                 n = getattr(self, "_sync_retries", 0)

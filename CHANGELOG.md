@@ -5,6 +5,8 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- The sync status now says why it failed where it can: "sign in again in
+  Settings" when every failing calendar needs a sign-in, or "no internet".
 - Smoother clock dragging: the calendar is no longer redrawn and your
   settings are no longer written to disk on every mouse move. Only the clock
   moves, about three times faster per frame, and its spot is saved when you
