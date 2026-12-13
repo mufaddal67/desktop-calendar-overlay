@@ -1439,6 +1439,17 @@ class Overlay(QWidget):
         self.set_edit_mode(self.edit_mode)
         self._mac_level()
         self._drop_to_bottom()
+        # Hand the keyboard back to the app that had it before.
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                u = ctypes.windll.user32
+                prev = getattr(self, "_peek_fg_start", 0)
+                if (prev and u.IsWindow(prev)
+                        and _foreground_window() == int(self.winId())):
+                    u.SetForegroundWindow(prev)
+            except Exception:
+                pass
 
     def _show_fullwall(self):
         """Full wall: take the whole screen, then stay behind other apps."""
@@ -2211,7 +2222,10 @@ class Overlay(QWidget):
     def _draw_peek_hint(self, p, y):
         """While Show calendar holds it in front: how to send it back."""
         cfg = self.cfg
-        text = "Press Esc, or click anywhere else, to send the calendar back"
+        # Full wall covers the screen, so "click elsewhere" only fits corner.
+        text = ("Press Esc to send the calendar back"
+                if self.layout_mode == "fullwall" else
+                "Press Esc, or click anywhere else, to send the calendar back")
         f = _body(cfg, 9, QFont.Weight.DemiBold, 0.3)
         p.setFont(f)
         fm = QFontMetricsF(f)

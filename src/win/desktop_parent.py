@@ -386,7 +386,7 @@ def _already_at_bottom(hwnd):
     for h in order[order.index(own) + 1:]:
         if not IsWindowVisible(wintypes.HWND(h)):
             continue
-        return _desktop_class_name(wintypes.HWND(h)) in ("progman", "workerw")
+        return _desktop_class_name(h) in ("progman", "workerw")
     return False
 
 
@@ -395,8 +395,11 @@ def keep_at_bottom(hwnd):
     if not hwnd:
         return
     try:
-        if _already_at_bottom(hwnd):
-            return
+        try:
+            if _already_at_bottom(hwnd):
+                return
+        except Exception:
+            pass   # never let the shortcut stop the real move
         slot = desktop_slot(hwnd)
         SetWindowPos(wintypes.HWND(hwnd),
                      wintypes.HWND(slot) if slot != HWND_BOTTOM else HWND_BOTTOM,

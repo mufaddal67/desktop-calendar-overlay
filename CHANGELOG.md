@@ -5,6 +5,10 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Fixed the calendar staying in front of other apps (after Show calendar,
+  and at times in general): a check added to save CPU failed quietly and
+  stopped the calendar from going back behind apps. After Esc the app you
+  were in gets the keyboard back.
 - One Esc press now always sends the calendar back after Show calendar.
   Windows often kept the keyboard on the app you were in, so Esc never
   reached the calendar and it stayed in front. The calendar now really takes
