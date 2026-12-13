@@ -1172,6 +1172,8 @@ details[open] summary { color: var(--accent); }
   .hero-meta > div { padding-right: 16px; margin-right: 16px; }
   .hero-meta dd { font-size: .85rem; }
   .hero-foot-in { flex-direction: column; gap: 6px; }
+  .hero-foot-in p:first-child { font-size: clamp(.7rem, 3.4vw, .82rem); white-space: nowrap; }
+  .hero-foot-in .mono { font-size: clamp(.6rem, 3vw, .72rem); white-space: nowrap; }
   h1 { font-size: clamp(2.5rem, 12vw, 3.2rem); }
   .hero-visual figcaption { text-align: left; }
   .sec-head { margin-bottom: 40px; }
