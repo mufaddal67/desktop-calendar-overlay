@@ -5,6 +5,13 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Larger text: the month title is a few points bigger, and day names, day
+  numbers, events and the sync line are about 20% larger, so they read on
+  smaller monitors. Settings > Appearance > Text > Small text sets it
+  (Normal, Larger, Largest).
+- The month title can be dragged in edit mode, smoothly, and snaps to the
+  corners and the centre like the clock. "Put the clock and month title
+  back" in Settings returns both to their places.
 - View-only really lets clicks through now: with edit mode off, clicks go
   to the desktop and the apps behind the calendar, in Full wallpaper and
   Corner layouts. Since 1.6.4 the calendar is a normal window on Windows 10,

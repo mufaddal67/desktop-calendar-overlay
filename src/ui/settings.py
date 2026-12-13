@@ -929,6 +929,14 @@ class SettingsWindow(QDialog):
         self.spin_scale.setSuffix(" ×")
         self.spin_scale.setMaximumWidth(140)
         text.form.addRow("Size", self.spin_scale)
+        self.cb_small_text = QComboBox()
+        for label, value in (("Normal", 1.0), ("Larger", 1.2), ("Largest", 1.4)):
+            self.cb_small_text.addItem(label, value)
+        self.cb_small_text.setToolTip(
+            "Day names, day numbers, events and the sync line. Larger reads "
+            "better on small or high-resolution monitors.")
+        self.cb_small_text.setMaximumWidth(140)
+        text.form.addRow("Small text", self.cb_small_text)
         v.addWidget(text)
 
         win = _section("This window")
@@ -1007,7 +1015,7 @@ class SettingsWindow(QDialog):
         self.cb_clock_drag = Toggle("Let me drag the clock to a new spot")
         for cb in (self.cb_show_clock, self.cb_clock_24h, self.cb_clock_drag):
             clock.form.addRow(cb)
-        reset = QPushButton("Reset clock position")
+        reset = QPushButton("Put the clock and month title back")
         reset.clicked.connect(self._reset_clock)
         row = QWidget()
         rl = QHBoxLayout(row)
@@ -1402,6 +1410,10 @@ class SettingsWindow(QDialog):
                 self.cb_font.addItem(f, f)
             self.cb_font.setCurrentIndex(self.cb_font.findData(f))
             self.spin_scale.setValue(float(c.get("font_scale", 1.0)))
+            boost = float(c.get("small_text_boost", 1.2) or 1.2)
+            i = min(range(self.cb_small_text.count()),
+                    key=lambda k: abs(self.cb_small_text.itemData(k) - boost))
+            self.cb_small_text.setCurrentIndex(i)
             self.cb_screen.setCurrentIndex(min(int(c.get("screen_index", 0)),
                                                max(0, self.cb_screen.count() - 1)))
             self.cb_panel.setChecked(bool(c.get("gradient_enabled", True)))
@@ -1865,9 +1877,10 @@ class SettingsWindow(QDialog):
     def _reset_clock(self):
         self.cfg["clock_pos"] = None
         self.cfg["clock_positions"] = {}
+        self.cfg["title_positions"] = {}
         self._apply(quiet=True)
         self._update_preview()
-        self.lbl_state.setText("Clock moved back")
+        self.lbl_state.setText("Clock and month title moved back")
 
     def _reset_layout(self):
         self.cfg["window_pos"] = None
@@ -1901,6 +1914,7 @@ class SettingsWindow(QDialog):
         c["dark_mode"] = self.cb_dark_mode.isChecked()
         c["font_family"] = self.cb_font.currentData() or "Limelight"
         c["font_scale"] = float(self.spin_scale.value())
+        c["small_text_boost"] = float(self.cb_small_text.currentData() or 1.2)
         c["screen_index"] = max(0, self.cb_screen.currentIndex())
         c["gradient_enabled"] = self.cb_panel.isChecked()
         c["auto_panel"] = self.cb_auto_panel.isChecked()

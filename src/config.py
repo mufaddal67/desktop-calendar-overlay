@@ -17,6 +17,8 @@ DEFAULTS = {
     "font_family": "Limelight",  # same display font as the website (bundled)
     "font_scale": 1.0,
     "clock_draggable": True,
+    "title_draggable": True,      # month title can be dragged in edit mode
+    "small_text_boost": 1.2,      # day names, numbers and events a bit larger
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout
     "opacity": 0.38,             # glass panel strength (0 = fully transparent)

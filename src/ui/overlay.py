@@ -94,11 +94,31 @@ def _upper(cfg, text):
     return text.upper() if _is_display(cfg) else text
 
 
+def _pt(cfg, size):
+    """Point size: the Size setting, and small text made a little larger
+    (Settings > Appearance > Small text) so it reads on any monitor."""
+    try:
+        scale = float(cfg.get("font_scale", 1.0) or 1.0)
+    except (TypeError, ValueError):
+        scale = 1.0
+    try:
+        boost = max(1.0, min(1.6, float(cfg.get("small_text_boost", 1.2))))
+    except (TypeError, ValueError):
+        boost = 1.2
+    if size <= 10:
+        k = boost
+    elif size < 16:
+        k = 1.0 + (boost - 1.0) * (16 - size) / 6.0
+    else:
+        k = 1.0
+    return max(5.0, size * scale * k)
+
+
 def _font(cfg, size, weight=QFont.Weight.Normal, spacing=0.0):
     """The chosen font, for the clock, titles and day numbers."""
     display = _is_display(cfg)
     f = QFont(resolve_family(cfg.get("font_family", "Limelight")))
-    f.setPointSizeF(max(5.0, size * float(cfg.get("font_scale", 1.0) or 1.0)))
+    f.setPointSizeF(_pt(cfg, size))
     # A display font has one weight: a fake bold or light only smudges it.
     f.setWeight(QFont.Weight.Normal if display else weight)
     if spacing or display:
@@ -113,7 +133,7 @@ def _body(cfg, size, weight=QFont.Weight.Normal, spacing=0.0):
     if not _is_display(cfg):
         return _font(cfg, size, weight, spacing)
     f = QFont(resolve_family("System"))
-    f.setPointSizeF(max(5.0, size * float(cfg.get("font_scale", 1.0) or 1.0)))
+    f.setPointSizeF(_pt(cfg, size))
     f.setWeight(weight)
     if spacing:
         f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing)
@@ -706,6 +726,9 @@ class Overlay(QWidget):
         self._drag_cache = None
         self._clock_snap = None       # name of the spot the clock snapped to
         self._clock_guide = None      # QRect of the nearest snap spot
+        self._drag_piece = None       # "clock" or "title" while one is dragged
+        self._title_text = ("", "")   # month title and year, as last drawn
+        self._hide_title = False
         self._clock_offset = self._clock_offset_for(
             self.layout_mode, self.cfg.get("view", "month"))
         self._window_offset = self.cfg.get("window_pos")
@@ -1569,7 +1592,10 @@ class Overlay(QWidget):
         if self._dragging_clock and self._drag_cache is not None:
             p.drawPixmap(0, 0, self._drag_cache)
             self._draw_clock_guide(p)
-            self._draw_clock(p)
+            if self._drag_piece == "title":
+                self._draw_title(p, *self._title_text)
+            else:
+                self._draw_clock(p)
             p.end()
             return
         self._draw_background(p, w, h)
@@ -1580,7 +1606,8 @@ class Overlay(QWidget):
         p.end()
 
     def _render_without_clock(self):
-        """Everything but the clock, drawn once when a clock drag starts."""
+        """Everything but the dragged piece (clock or month title), drawn
+        once when a drag starts."""
         try:
             dpr = self.devicePixelRatioF() or 1.0
             pm = QPixmap(int(self.width() * dpr), int(self.height() * dpr))
@@ -1590,22 +1617,45 @@ class Overlay(QWidget):
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             self._draw_background(p, self.width(), self.height())
-            self._draw_calendar(p)
+            if self._drag_piece == "title" and self.cfg.get("show_clock", True):
+                self._draw_clock(p)
+            self._hide_title = self._drag_piece == "title"
+            try:
+                self._draw_calendar(p)
+            finally:
+                self._hide_title = False
             self._draw_footer(p)
             p.end()
             return pm
         except Exception:
             return None
 
-    # ---- clock snapping ----
+    # ---- clock and month title: dragging and snapping ----
+    def _piece_size(self):
+        return self._title_size() if self._drag_piece == "title" else self._clock_size()
+
+    def _piece_rect(self):
+        if self._drag_piece == "title":
+            x, y = self._title_pos()
+            w, h = self._title_size()
+            return QRect(int(x), int(y), w, h)
+        return self._clock_rect()
+
+    def _clamp_piece(self, x, y):
+        if self._drag_piece == "title":
+            w, h = self._title_size()
+            return [max(0, min(int(x), self.width() - w)),
+                    max(0, min(int(y), self.height() - h))]
+        return self._clamp_clock(x, y)
+
     def _clock_rect(self):
         x, y = self._clamp_clock(*self._clock_offset)
         cw, ch = self._clock_size()
         return QRect(x, y, cw, ch)
 
     def _clock_spots(self):
-        """Where the clock can snap: the four corners and the exact centre."""
-        cw, ch = self._clock_size()
+        """Where a dragged piece can snap: the four corners and the centre."""
+        cw, ch = self._piece_size()
         w, h = self.width(), self.height()
         m = 28 if self._full() else 16
         return {
@@ -1616,7 +1666,7 @@ class Overlay(QWidget):
 
     def _snap_clock(self, x, y):
         """Snap (x, y) to a spot when close; return x, y, snapped, nearest rect."""
-        cw, ch = self._clock_size()
+        cw, ch = self._piece_size()
         best, best_d = None, None
         for name, (sx, sy) in self._clock_spots().items():
             d = ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5
@@ -1786,19 +1836,52 @@ class Overlay(QWidget):
         p.setPen(ink)
         p.drawText(today_r, Qt.AlignmentFlag.AlignCenter, "Today")
 
+    def _title_fonts(self):
+        size = 28 if self._full() else 23
+        return (_font(self.cfg, size, QFont.Weight.DemiBold, -0.3),
+                _font(self.cfg, size, QFont.Weight.Light, -0.3))
+
+    def _title_size(self):
+        title, sub = self._title_text
+        fh, fy = self._title_fonts()
+        fm, fmy = QFontMetricsF(fh), QFontMetricsF(fy)
+        w = fm.horizontalAdvance(title) + 8 + fmy.horizontalAdvance(sub)
+        return int(w) + 2, int(fm.height()) + 2
+
+    def _title_default(self):
+        r = self._cal_rect()
+        fm = QFontMetricsF(self._title_fonts()[0])
+        # A little higher than before, so the larger title clears the
+        # weekday names under it.
+        return r.x(), r.y() - fm.ascent() * 0.12
+
+    def _title_pos(self):
+        """Top left of the month title: where it was dragged to, or its place."""
+        saved = (self.cfg.get("title_positions") or {}).get(self._clock_key())
+        if isinstance(saved, (list, tuple)) and len(saved) == 2:
+            w, h = self._title_size()
+            try:
+                return (max(0, min(int(saved[0]), self.width() - w)),
+                        max(0, min(int(saved[1]), self.height() - h)))
+            except (TypeError, ValueError):
+                pass
+        return self._title_default()
+
     def _draw_title(self, p, title, sub):
         cfg = self.cfg
-        r = self._cal_rect()
-        fh = _font(cfg, 24 if self._full() else 20, QFont.Weight.DemiBold, -0.3)
+        self._title_text = (title, sub)
+        if self._hide_title:
+            return
+        x, y = self._title_pos()
+        fh, fy = self._title_fonts()
         p.setFont(fh)
         fm = QFontMetricsF(fh)
-        base = r.y() + 4 + fm.ascent() * 0.92
+        base = y + fm.ascent()
         p.setPen(_ink(cfg, 250))
-        p.drawText(QPointF(r.x(), base), title)
-        fy = _font(cfg, 24 if self._full() else 20, QFont.Weight.Light, -0.3)
+        p.drawText(QPointF(x, base), title)
         p.setFont(fy)
         p.setPen(_ink(cfg, 130))
-        p.drawText(QPointF(r.x() + fm.horizontalAdvance(title) + 8, base), sub)
+        p.drawText(QPointF(x + fm.horizontalAdvance(title) + 8, base), sub)
 
     def _draw_weekdays(self, p, x0, y, cw, today_col=None):
         cfg = self.cfg
@@ -2287,12 +2370,24 @@ class Overlay(QWidget):
         if button == "join":
             open_link(self._next_rect[1])
             return
+        if self.cfg.get("title_draggable", True) and self._title_text[0]:
+            tx, ty = self._title_pos()
+            tw, th = self._title_size()
+            if QRectF(tx, ty, tw, th).adjusted(-4, -4, 4, 4).contains(QPointF(pos)):
+                self._drag_piece = "title"
+                self._dragging_clock = True
+                self._clock_drag_start = pos - QPoint(int(tx), int(ty))
+                self._drag_cache = self._render_without_clock()
+                self._clock_snap = None
+                self._clock_guide = None
+                return
         if self.cfg.get("clock_draggable", True) and self.cfg.get("show_clock", True):
             cx, cy = self._clamp_clock(*self._clock_offset)
             f = _font(self.cfg, 56 if self._full() else 48, QFont.Weight.Light)
             fm = QFontMetricsF(f)
             if cx <= pos.x() <= cx + fm.horizontalAdvance("00:00") + 20 and \
                     cy <= pos.y() <= cy + fm.height() + 26:
+                self._drag_piece = "clock"
                 self._dragging_clock = True
                 self._clock_drag_start = pos - QPoint(cx, cy)
                 self._drag_cache = self._render_without_clock()
@@ -2405,20 +2500,23 @@ class Overlay(QWidget):
     def mouseMoveEvent(self, event):
         pos = event.position().toPoint()
         if self._dragging_clock:
-            before = self._clock_rect()
+            before = self._piece_rect()
             old_guide = self._clock_guide
             new = pos - self._clock_drag_start
-            x, y = self._clamp_clock(new.x(), new.y())
+            x, y = self._clamp_piece(new.x(), new.y())
             x, y, snap, guide = self._snap_clock(x, y)
-            x, y = self._clamp_clock(x, y)
-            if [x, y] == list(self._clock_offset) and guide == old_guide \
+            x, y = self._clamp_piece(x, y)
+            if [x, y] == [before.x(), before.y()] and guide == old_guide \
                     and snap == self._clock_snap:
                 return
-            self._clock_offset = [x, y]
+            if self._drag_piece == "title":
+                self.cfg.setdefault("title_positions", {})[self._clock_key()] = [x, y]
+            else:
+                self._clock_offset = [x, y]
             self._clock_snap = snap
             self._clock_guide = guide
-            # Saved once on release; here only the clock area is redrawn.
-            dirty = before.united(self._clock_rect()).adjusted(-12, -12, 12, 12)
+            # Saved once on release; here only the moved area is redrawn.
+            dirty = before.united(self._piece_rect()).adjusted(-12, -12, 12, 12)
             for g in (old_guide, guide):
                 if g is not None:
                     dirty = dirty.united(g.adjusted(-80, -60, 80, 60))
@@ -2455,10 +2553,12 @@ class Overlay(QWidget):
 
     def mouseReleaseEvent(self, event):
         if self._dragging_clock:
-            positions = self.cfg.setdefault("clock_positions", {})
-            positions[self._clock_key()] = list(self._clock_offset)
-            self.cfg["clock_pos"] = list(self._clock_offset)
+            if self._drag_piece != "title":
+                positions = self.cfg.setdefault("clock_positions", {})
+                positions[self._clock_key()] = list(self._clock_offset)
+                self.cfg["clock_pos"] = list(self._clock_offset)
             save_config(self.cfg)
+            self._drag_piece = None
             self._drag_cache = None
             self._clock_snap = None
             self._clock_guide = None
