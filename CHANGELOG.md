@@ -3,6 +3,16 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## Unreleased
+
+- Days pop up under the cursor only in edit mode, not while you are just
+  looking at the calendar.
+- Lighter when idle: in view-only the calendar no longer checks the cursor 25
+  times a second. It checks a few times a second, and quickly only when the
+  cursor is near one of its buttons; in edit mode it does not check at all.
+  On Windows it also no longer re-stacks itself every two seconds when it is
+  already in the right place.
+
 ## 1.6.5
 
 - Bold text: everything on the calendar (clock, month title, day names,

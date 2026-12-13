@@ -797,14 +797,15 @@ class Overlay(QWidget):
         self._pop_timer = QTimer(self)
         self._pop_timer.setInterval(16)
         self._pop_timer.timeout.connect(self._step_pop)
-        # In view-only full wall the calendar lets the mouse through to the
-        # desktop icons, so it gets no mouse moves: watch the cursor instead.
+        # In view-only the calendar lets the mouse through, so it gets no
+        # mouse moves: watch the cursor, only to wake its buttons when the
+        # cursor comes near them. Slow when far away, quick when close, and
+        # off entirely in edit mode (mouse moves arrive then).
         self._cursor_last = None
+        self._cursor_idle = 0
         self._cursor_timer = QTimer(self)
-        self._cursor_timer.setInterval(40)
+        self._cursor_timer.setInterval(300)
         self._cursor_timer.timeout.connect(self._poll_cursor)
-        if not preview:
-            self._cursor_timer.start()
         if preview:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
@@ -1215,6 +1216,14 @@ class Overlay(QWidget):
         """Apply edit mode / view-only to how the calendar takes clicks."""
         self._click_through = self._wants_click_through()
         self._set_input(self._click_through and not self._cursor_on_button())
+        if self._click_through and not self.preview:
+            # Hover pops are for edit mode only.
+            self._set_hover_date(None)
+            self._cursor_last = None
+            if not self._cursor_timer.isActive():
+                self._cursor_timer.start()
+        else:
+            self._cursor_timer.stop()
 
     def _cursor_on_button(self):
         """True when the cursor is over one of the calendar's buttons and
@@ -2497,32 +2506,51 @@ class Overlay(QWidget):
 
     def _poll_cursor(self):
         """View-only full wall: find the hovered day from the cursor itself."""
-        if not self.isVisible() or self.preview:
+        if self.preview or not self._click_through:
+            self._cursor_timer.stop()
             return
-        if not self._click_through:
-            return  # mouse moves arrive normally
+        if not self.isVisible():
+            return
         from PyQt6.QtGui import QCursor
         gpos = QCursor.pos()
         if gpos == self._cursor_last:
-            if self._through_now and sys.platform == "win32":
-                self._win_through(True)   # Qt may reset the style: re-apply
+            # Still: now and then make sure Qt has not reset the style.
+            self._cursor_idle += 1
+            if self._cursor_idle % 8 == 0 and self._through_now \
+                    and sys.platform == "win32":
+                self._win_through(True)
             return
         self._cursor_last = gpos
+        self._cursor_idle = 0
+        pos = self.mapFromGlobal(gpos)
+        near = self._near_button(pos)
+        want = 40 if near else 300
+        if self._cursor_timer.interval() != want:
+            self._cursor_timer.setInterval(want)
         # Over a button: take this click. Anywhere else: let it through.
-        hot = self._cursor_on_button()
+        hot = near and self._cursor_on_button()
         if hot == self._through_now:
             self._set_input(not hot)
-            self._hover_button = self._button_at(self.mapFromGlobal(gpos)) if hot else None
+            self._hover_button = self._button_at(pos) if hot else None
             self.setCursor(Qt.CursorShape.PointingHandCursor if hot
                            else Qt.CursorShape.ArrowCursor)
             self.update()
-        if hot:
-            return  # mouse moves arrive normally while over the button
-        pos = self.mapFromGlobal(gpos)
-        d = self._date_at(pos) if self.rect().contains(pos) else None
-        if d is not None and not self._cursor_on_desktop():
-            d = None
-        self._set_hover_date(d)
+
+    def _near_button(self, pos, margin=90):
+        """True when the cursor is close to one of the calendar's buttons."""
+        if not self.rect().contains(pos):
+            return False
+        pt = QPointF(pos)
+        try:
+            rects = list(self._nav_rects())
+        except Exception:
+            rects = []
+        for extra in (getattr(self, "_sync_rect", None),
+                      (getattr(self, "_next_rect", None) or (None,))[0]):
+            if extra is not None:
+                rects.append(extra)
+        return any(QRectF(r).adjusted(-margin, -margin, margin, margin).contains(pt)
+                   for r in rects)
 
     def _cursor_on_desktop(self):
         """True when nothing but the desktop is under the cursor."""
@@ -2581,7 +2609,10 @@ class Overlay(QWidget):
             else:
                 self.update(dirty)
             return
-        hover = self._date_at(pos)
+        # Days pop up under the cursor in edit mode (and in the tray
+        # pop-up), not while the calendar is just being looked at.
+        hover = self._date_at(pos) if (self.edit_mode or
+                                       self.layout_mode == "tray") else None
         button = self._button_at(pos)
         if hover != self._hover_date or button != self._hover_button:
             self._set_hover_date(hover)

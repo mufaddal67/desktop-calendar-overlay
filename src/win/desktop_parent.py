@@ -367,11 +367,36 @@ def desktop_slot(own=None):
     return HWND_BOTTOM
 
 
+def _already_at_bottom(hwnd):
+    """True when only hidden windows sit between this one and the desktop,
+    so moving it again would change nothing (and wake Explorer and Qt)."""
+    order = []
+
+    def enum_cb(h, _):
+        order.append(int(h or 0))
+        return True
+
+    try:
+        user32.EnumWindows(EnumWindowsProc(enum_cb), 0)   # top to bottom
+    except Exception:
+        return False
+    own = int(hwnd)
+    if own not in order:
+        return False
+    for h in order[order.index(own) + 1:]:
+        if not IsWindowVisible(wintypes.HWND(h)):
+            continue
+        return _desktop_class_name(wintypes.HWND(h)) in ("progman", "workerw")
+    return False
+
+
 def keep_at_bottom(hwnd):
     """Put the window behind every app but still above the desktop."""
     if not hwnd:
         return
     try:
+        if _already_at_bottom(hwnd):
+            return
         slot = desktop_slot(hwnd)
         SetWindowPos(wintypes.HWND(hwnd),
                      wintypes.HWND(slot) if slot != HWND_BOTTOM else HWND_BOTTOM,
