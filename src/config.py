@@ -150,10 +150,16 @@ def load():
             shutil.copy2(BACKUP_PATH, CONFIG_PATH)
         except Exception:
             pass
-    if os.path.exists(CONFIG_PATH):
+    for path in (CONFIG_PATH, BACKUP_PATH):
+        if not os.path.exists(path):
+            continue
+        # A broken settings file (power cut mid-save) falls back to the
+        # backup instead of starting over with no calendars.
         try:
-            with open(CONFIG_PATH) as f:
+            with open(path, encoding="utf-8") as f:
                 data = json.load(f)
+            if not isinstance(data, dict):
+                continue
             merged = dict(DEFAULTS)
             merged.update(data)
             # merge nested dicts
@@ -163,7 +169,7 @@ def load():
             _migrate_look(merged)
             return merged
         except Exception:
-            pass
+            continue
     fresh = dict(DEFAULTS)
     fresh["look_version"] = LOOK_VERSION
     return fresh
@@ -180,5 +186,36 @@ def save(cfg):
             shutil.copy2(CONFIG_PATH, BACKUP_PATH)
     except Exception:
         pass
-    with open(CONFIG_PATH, "w") as f:
+    # Write a temp file, then swap it in: a crash never leaves half a file.
+    tmp = CONFIG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
+    private_file(tmp)
+    try:
+        os.replace(tmp, CONFIG_PATH)
+    except OSError:
+        # Windows: another program (antivirus, a sync tool) can hold the file
+        # for a moment. Write it in place instead of losing the change.
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    private_file(CONFIG_PATH)
+    private_file(BACKUP_PATH)
+
+
+def private_file(path):
+    """Only this user may read the file (it can hold sign-in details).
+
+    macOS / Linux: mode 600. Windows: the home folder is already private to
+    the user, so nothing to do.
+    """
+    if os.name == "nt":
+        return
+    try:
+        if os.path.exists(path):
+            os.chmod(path, 0o600)
+    except OSError:
+        pass

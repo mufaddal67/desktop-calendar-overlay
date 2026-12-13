@@ -39,6 +39,11 @@ def _save_raw(data):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     os.replace(tmp, STORE_PATH)
+    try:
+        from config import private_file
+        private_file(STORE_PATH)
+    except Exception:
+        pass
 
 
 @_locked

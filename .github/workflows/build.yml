@@ -22,6 +22,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install pyinstaller
+      - name: Add the Google sign-in key from the repository secrets
+        # The key is kept out of the public source. Tagged releases fail if
+        # the secrets are missing, so a release never ships without Google.
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: python scripts/write_google_key.py ${{ startsWith(github.ref, 'refs/tags/v') && '--require' || '' }}
       - name: Build the installed app (one folder)
         # One folder starts faster and uses less disk than one file: nothing
         # is unpacked to a temp folder on every launch.
@@ -63,6 +71,14 @@ jobs:
           python3 -m pip install --upgrade pip
           pip3 install -r mac/requirements-mac.txt
           pip3 install pyinstaller pillow
+      - name: Add the Google sign-in key from the repository secrets
+        # The key is kept out of the public source. Tagged releases fail if
+        # the secrets are missing, so a release never ships without Google.
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: python3 scripts/write_google_key.py ${{ startsWith(github.ref, 'refs/tags/v') && '--require' || '' }}
       - name: Make macOS icon
         continue-on-error: true
         run: |

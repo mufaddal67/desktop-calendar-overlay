@@ -20,3 +20,17 @@ build/
 dist/
 *.spec
 *.zip
+
+# Keys and credentials: never commit these
+src/integrations/_google_key.py
+.env
+.env.*
+client_secret*.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+*.keychain
+*token*.json

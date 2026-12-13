@@ -87,11 +87,18 @@ def _post_token(data):
         with urllib.request.urlopen(req, timeout=30, context=_ssl()) as r:
             tok = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
+        code = ""
         try:
             err = json.loads(e.read().decode())
-            msg = err.get("error_description") or err.get("error") or str(e)
+            code = str(err.get("error") or "")
+            msg = err.get("error_description") or code or str(e)
         except Exception:
             msg = str(e)
+        if code == "invalid_grant" and data.get("grant_type") == "refresh_token":
+            # The sign-in expired or was revoked: forget it, so Settings
+            # shows "Sign in" again instead of failing on every sync.
+            sign_out()
+            raise RuntimeError("Outlook sign-in needed")
         raise RuntimeError(msg.split("\r\n")[0])
     tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
     return tok
@@ -267,7 +274,7 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
         "startDateTime": start.isoformat() + "T00:00:00Z",
         "endDateTime": end.isoformat() + "T00:00:00Z",
         "$select": "subject,start,end,isAllDay,isCancelled,onlineMeeting,"
-                   "onlineMeetingUrl,location,webLink,bodyPreview",
+                   "onlineMeetingUrl,location,webLink,bodyPreview,responseStatus",
         "$top": "500"})
     headers = {"Prefer": 'outlook.timezone="UTC"'}
     out = {}
@@ -276,6 +283,8 @@ def fetch_events(calendar_id, source="outlook", default_color="#2ec5d3", today=N
         for e in data.get("value", []):
             if e.get("isCancelled"):
                 continue
+            if (e.get("responseStatus") or {}).get("response") == "declined":
+                continue           # a meeting you said No to
             title = (e.get("subject") or "(event)").strip()
             link = ((e.get("onlineMeeting") or {}).get("joinUrl")
                     or e.get("onlineMeetingUrl")
