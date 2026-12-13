@@ -5,6 +5,10 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Show calendar shows a small hint at the bottom: press Esc, or click
+  anywhere else, to send the calendar back.
+- Removed the small accent bar before the day name under the clock; it
+  read like a stray letter "I".
 - Days pop up under the cursor only in edit mode, not while you are just
   looking at the calendar.
 - Lighter when idle: in view-only the calendar no longer checks the cursor 25

@@ -1806,7 +1806,7 @@ class Overlay(QWidget):
                                  QFont.Weight.DemiBold, 1.6))
         line = self.now.strftime("%A").upper() + " · " + \
             self.now.strftime("%d %B").lstrip("0").upper()
-        w = max(w, 12 + f2.horizontalAdvance(line))
+        w = max(w, 2 + f2.horizontalAdvance(line))
         h = fm.ascent() + fm.descent() + 4 + f2.height()
         return int(w) + 2, int(h) + 2
 
@@ -1846,14 +1846,12 @@ class Overlay(QWidget):
         p.setFont(f2)
         fm2 = QFontMetricsF(f2)
         ly = y + fm.ascent() + fm.descent() + 4 + fm2.ascent()
-        # A short accent bar leads the date line.
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(accent)
-        p.drawRoundedRect(QRectF(x + 2, ly - fm2.ascent() + 2, 3, fm2.ascent() - 2), 1.5, 1.5)
+        # (The short accent bar that led the date line read as a stray
+        # letter "I" before the day, so it is gone.)
         p.setPen(accent)
-        p.drawText(QPointF(x + 12, ly), d)
+        p.drawText(QPointF(x + 2, ly), d)
         p.setPen(_ink(cfg, 150))
-        p.drawText(QPointF(x + 12 + fm2.horizontalAdvance(d), ly), rest)
+        p.drawText(QPointF(x + 2 + fm2.horizontalAdvance(d), ly), rest)
 
     def _draw_nav(self, p, at_today):
         """Today pill and round arrows, with a hover state."""
@@ -2109,6 +2107,8 @@ class Overlay(QWidget):
             p.setPen(_ink(cfg, 140))
             p.drawText(QPointF(pad + 11, y), self.sync_status)
         self._draw_sync_button(p, pad, y, fm)
+        if getattr(self, "_peeking", False):
+            self._draw_peek_hint(p, y)
         self._next_rect = None
         if self.edit_mode and self._full():
             text = "EDIT MODE"
@@ -2116,6 +2116,22 @@ class Overlay(QWidget):
             p.drawText(QPointF(self.width() - pad - fm.horizontalAdvance(text), y), text)
         elif cfg.get("show_next_up", True):
             self._draw_next_up(p, pad, y)
+
+    def _draw_peek_hint(self, p, y):
+        """While Show calendar holds it in front: how to send it back."""
+        cfg = self.cfg
+        text = "Press Esc, or click anywhere else, to send the calendar back"
+        f = _body(cfg, 9, QFont.Weight.DemiBold, 0.3)
+        p.setFont(f)
+        fm = QFontMetricsF(f)
+        w = fm.horizontalAdvance(text) + 28
+        h = fm.height() + 10
+        r = QRectF((self.width() - w) / 2, y - fm.ascent() - 5, w, h)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_alpha(_accent(cfg), 0.92))
+        p.drawRoundedRect(r, h / 2, h / 2)
+        p.setPen(_readable_ink(_accent(cfg)))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
 
     def _draw_sync_button(self, p, pad, y, fm):
         """A small "Sync now" pill after the sync state, bottom left."""
