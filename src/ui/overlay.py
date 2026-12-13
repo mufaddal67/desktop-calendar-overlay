@@ -1121,7 +1121,61 @@ class Overlay(QWidget):
 
     # ---- desktop staying ----
     def _desktop_only(self):
+        # While "Show calendar" has brought it to the front, it is not pinned
+        # to the desktop: nothing pushes it back under other apps.
+        if getattr(self, "_peeking", False):
+            return False
         return bool(self.cfg.get("desktop_only", True))
+
+    # ---- "Show calendar": bring it in front until the user looks away ----
+    def _peek(self):
+        """Bring the desktop calendar in front of other apps for a moment.
+
+        It stays there until another app or the desktop is clicked (or Esc),
+        then goes back behind everything, as before.
+        """
+        self._peeking = True
+        self._peek_started = time.time()
+        self._detach_desktop()
+        self.show()
+        # Readable over other apps, also in view-only mode.
+        self.setWindowOpacity(self._full_opacity())
+        self._mac_level()
+        self.raise_()
+        self.activateWindow()
+        self.update()
+        if not hasattr(self, "_peek_timer"):
+            self._peek_timer = QTimer(self)
+            self._peek_timer.setInterval(400)
+            self._peek_timer.timeout.connect(self._check_peek)
+        self._peek_timer.start()
+
+    def _check_peek(self):
+        """End the peek once the calendar is no longer the active window."""
+        if not getattr(self, "_peeking", False):
+            self._peek_timer.stop()
+            return
+        if self._dialog_open:
+            return
+        # Give Windows / macOS a moment to hand it the focus first.
+        if time.time() - self._peek_started < 1.0:
+            return
+        if not self.isActiveWindow():
+            self._end_peek()
+
+    def _end_peek(self):
+        if not getattr(self, "_peeking", False):
+            return
+        self._peeking = False
+        try:
+            self._peek_timer.stop()
+        except Exception:
+            pass
+        # Back to the desktop look and layer (view-only see-through, under
+        # the icons where the system allows it, behind other apps).
+        self.set_edit_mode(self.edit_mode)
+        self._mac_level()
+        self._drop_to_bottom()
 
     def _show_fullwall(self):
         """Full wall: take the whole screen, then stay behind other apps."""
@@ -2184,6 +2238,9 @@ class Overlay(QWidget):
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
+            if getattr(self, "_peeking", False) and not self.edit_mode:
+                self._end_peek()
+                return
             if self.edit_mode:
                 self.set_edit_mode(False)
                 return
@@ -2250,10 +2307,10 @@ class Overlay(QWidget):
         """
         self._user_hidden = False
         if self.layout_mode != "tray":
-            self.show()
-            self._drop_to_bottom()
+            # Before, this only made it visible again on the desktop, so when
+            # it was already there (behind other apps) nothing happened.
+            self._peek()
             QTimer.singleShot(300, self._sample_ink)
-            self.update()
             return
         self._quiet_until = time.time() + 20
         w, h = (900, 560) if self.cfg.get("view", "month") == "week" else (500, 560)

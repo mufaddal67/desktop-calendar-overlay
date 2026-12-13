@@ -3,6 +3,14 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## Unreleased
+
+- "Show calendar" (tray menu, or a click on the tray icon) now brings the
+  Full wallpaper and Corner calendar in front of your apps. It goes back
+  behind them as soon as you click another app or the desktop, or press Esc.
+  Before, it only made the calendar visible on the desktop, so it seemed to
+  do nothing. Windows and macOS.
+
 ## 1.6.4
 
 - Fixed: on Windows 10 (and Windows 11 before 24H2) the Full wallpaper
