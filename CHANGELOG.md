@@ -3,7 +3,7 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
-## Unreleased
+## 1.6.6
 
 - Fixed the calendar staying in front of other apps (after Show calendar,
   and at times in general): a check added to save CPU failed quietly and

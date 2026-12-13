@@ -1,6 +1,13 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.6": [
+        "Show calendar brings the calendar in front; one Esc sends it back "
+        "behind your apps. A small hint says so.",
+        "Uses far less CPU while it sits on the desktop.",
+        "Days pop up under the cursor only in edit mode.",
+        "Removed a small bar before the day name that looked like a letter.",
+    ],
     "1.6.5": [
         "With edit mode off, clicks go straight through the calendar to your "
         "desktop and apps. Its buttons (Sync now, Join, Today, arrows) still "
