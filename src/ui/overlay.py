@@ -671,6 +671,11 @@ class Overlay(QWidget):
         self._drag_offset = QPoint()
         self._dragging_clock = False
         self._clock_drag_start = QPoint()
+        # While the clock is dragged the rest is drawn once into _drag_cache,
+        # so each move only redraws the clock (smooth, even full screen).
+        self._drag_cache = None
+        self._clock_snap = None       # name of the spot the clock snapped to
+        self._clock_guide = None      # QRect of the nearest snap spot
         self._clock_offset = self._clock_offset_for(
             self.layout_mode, self.cfg.get("view", "month"))
         self._window_offset = self.cfg.get("window_pos")
@@ -1457,12 +1462,91 @@ class Overlay(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         w, h = self.width(), self.height()
+        if self._dragging_clock and self._drag_cache is not None:
+            p.drawPixmap(0, 0, self._drag_cache)
+            self._draw_clock_guide(p)
+            self._draw_clock(p)
+            p.end()
+            return
         self._draw_background(p, w, h)
         if self.cfg.get("show_clock", True):
             self._draw_clock(p)
         self._draw_calendar(p)
         self._draw_footer(p)
         p.end()
+
+    def _render_without_clock(self):
+        """Everything but the clock, drawn once when a clock drag starts."""
+        try:
+            dpr = self.devicePixelRatioF() or 1.0
+            pm = QPixmap(int(self.width() * dpr), int(self.height() * dpr))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            self._draw_background(p, self.width(), self.height())
+            self._draw_calendar(p)
+            self._draw_footer(p)
+            p.end()
+            return pm
+        except Exception:
+            return None
+
+    # ---- clock snapping ----
+    def _clock_rect(self):
+        x, y = self._clamp_clock(*self._clock_offset)
+        cw, ch = self._clock_size()
+        return QRect(x, y, cw, ch)
+
+    def _clock_spots(self):
+        """Where the clock can snap: the four corners and the exact centre."""
+        cw, ch = self._clock_size()
+        w, h = self.width(), self.height()
+        m = 28 if self._full() else 16
+        return {
+            "top-left": (m, m), "top-right": (w - cw - m, m),
+            "bottom-left": (m, h - ch - m), "bottom-right": (w - cw - m, h - ch - m),
+            "center": ((w - cw) // 2, (h - ch) // 2),
+        }
+
+    def _snap_clock(self, x, y):
+        """Snap (x, y) to a spot when close; return x, y, snapped, nearest rect."""
+        cw, ch = self._clock_size()
+        best, best_d = None, None
+        for name, (sx, sy) in self._clock_spots().items():
+            d = ((x - sx) ** 2 + (y - sy) ** 2) ** 0.5
+            if best_d is None or d < best_d:
+                best, best_d = (name, sx, sy), d
+        if best is None:
+            return x, y, None, None
+        name, sx, sy = best
+        guide = QRect(int(sx), int(sy), cw, ch) if best_d < 110 else None
+        if best_d < 26:
+            return int(sx), int(sy), name, guide
+        return x, y, None, guide
+
+    def _draw_clock_guide(self, p):
+        """A faint outline of the nearest snap spot; solid once snapped."""
+        g = self._clock_guide
+        if g is None:
+            return
+        accent = _accent(self.cfg)
+        snapped = self._clock_snap is not None
+        r = QRectF(g).adjusted(-8, -6, 8, 6)
+        pen = QPen(_alpha(accent, 0.9 if snapped else 0.45), 1.4)
+        if not snapped:
+            pen.setStyle(Qt.PenStyle.DashLine)
+        p.setPen(pen)
+        p.setBrush(_alpha(accent, 0.12 if snapped else 0.04))
+        p.drawRoundedRect(r, 10, 10)
+        if self._clock_snap == "center" or (not snapped and g.center() == self.rect().center()):
+            # Centre lines, so "exactly in the middle" is easy to see.
+            c = QPointF(self.width() / 2, self.height() / 2)
+            pen = QPen(_alpha(accent, 0.35), 1, Qt.PenStyle.DashLine)
+            p.setPen(pen)
+            p.drawLine(QPointF(c.x(), r.top() - 40), QPointF(c.x(), r.bottom() + 40))
+            p.drawLine(QPointF(r.left() - 60, c.y()), QPointF(r.right() + 60, c.y()))
 
     def _draw_background(self, p, w, h):
         """A sheet of tinted glass: the wallpaper shows through it."""
@@ -2066,6 +2150,9 @@ class Overlay(QWidget):
                     cy <= pos.y() <= cy + fm.height() + 26:
                 self._dragging_clock = True
                 self._clock_drag_start = pos - QPoint(cx, cy)
+                self._drag_cache = self._render_without_clock()
+                self._clock_snap = None
+                self._clock_guide = None
                 return
         self._press_pos = pos
         self._press_global = event.globalPosition().toPoint()
@@ -2161,13 +2248,27 @@ class Overlay(QWidget):
     def mouseMoveEvent(self, event):
         pos = event.position().toPoint()
         if self._dragging_clock:
+            before = self._clock_rect()
+            old_guide = self._clock_guide
             new = pos - self._clock_drag_start
-            self._clock_offset = self._clamp_clock(new.x(), new.y())
-            positions = self.cfg.setdefault("clock_positions", {})
-            positions[self._clock_key()] = list(self._clock_offset)
-            self.cfg["clock_pos"] = list(self._clock_offset)
-            save_config(self.cfg)
-            self.update()
+            x, y = self._clamp_clock(new.x(), new.y())
+            x, y, snap, guide = self._snap_clock(x, y)
+            x, y = self._clamp_clock(x, y)
+            if [x, y] == list(self._clock_offset) and guide == old_guide \
+                    and snap == self._clock_snap:
+                return
+            self._clock_offset = [x, y]
+            self._clock_snap = snap
+            self._clock_guide = guide
+            # Saved once on release; here only the clock area is redrawn.
+            dirty = before.united(self._clock_rect()).adjusted(-12, -12, 12, 12)
+            for g in (old_guide, guide):
+                if g is not None:
+                    dirty = dirty.united(g.adjusted(-80, -60, 80, 60))
+            if self._drag_cache is None:
+                self.update()
+            else:
+                self.update(dirty)
             return
         hover = self._date_at(pos)
         button = self._button_at(pos)
@@ -2196,6 +2297,15 @@ class Overlay(QWidget):
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        if self._dragging_clock:
+            positions = self.cfg.setdefault("clock_positions", {})
+            positions[self._clock_key()] = list(self._clock_offset)
+            self.cfg["clock_pos"] = list(self._clock_offset)
+            save_config(self.cfg)
+            self._drag_cache = None
+            self._clock_snap = None
+            self._clock_guide = None
+            self.update()
         self._dragging_clock = False
         if self._dragging_window:
             self._dragging_window = False

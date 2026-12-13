@@ -5,6 +5,13 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Smoother clock dragging: the calendar is no longer redrawn and your
+  settings are no longer written to disk on every mouse move. Only the clock
+  moves, about three times faster per frame, and its spot is saved when you
+  let go.
+- The clock snaps to the four corners and the exact centre when dragged near
+  them. A dashed outline shows the nearest spot, and turns solid when it
+  snaps; the centre also shows centre lines.
 - Colour presets: Settings > Appearance has eight ready-made colour sets
   (Sand, Midnight, Aurora, Sunset, Rose, Ocean, Lavender, Graphite), each
   drawn as a tiny calendar. One click sets the glass panel, accent and text
