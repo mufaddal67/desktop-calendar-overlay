@@ -1137,6 +1137,7 @@ class Overlay(QWidget):
         self._peeking = True
         self._peek_started = time.time()
         self._detach_desktop()
+        self._unminimize(drop=False)
         self.show()
         # Readable over other apps, also in view-only mode.
         self.setWindowOpacity(self._full_opacity())
@@ -2347,9 +2348,27 @@ class Overlay(QWidget):
         # app with an access violation the moment the window is shown.
         return False, 0
 
+    def _unminimize(self, drop=True):
+        """Undo a minimize: the desktop calendar has no taskbar button, so a
+        minimized calendar (Win+D, Show desktop, or a tool hiding windows)
+        could never be brought back, and Show calendar seemed to do nothing."""
+        if not self.isMinimized() or self.preview:
+            return
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.showNormal()
+        if self.layout_mode == "fullwall":
+            self.setGeometry(self._wall_rect())
+        if drop:
+            self._drop_to_bottom()
+        self.update()
+
     def changeEvent(self, event):
         super().changeEvent(event)
         from PyQt6.QtCore import QEvent
+        if (event.type() == QEvent.Type.WindowStateChange and not self.preview
+                and self.layout_mode in ("corner", "fullwall")
+                and self.isMinimized() and not self._user_hidden):
+            QTimer.singleShot(0, self._unminimize)
         if (event.type() == QEvent.Type.ActivationChange and not self.preview
                 and self.layout_mode == "tray" and not self.isActiveWindow()
                 and not self._dialog_open):

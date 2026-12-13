@@ -15,6 +15,10 @@ section that matches the tag into the release page on GitHub.
   behind them as soon as you click another app or the desktop, or press Esc.
   Before, it only made the calendar visible on the desktop, so it seemed to
   do nothing. Windows and macOS.
+- Fixed: a minimized calendar could never come back. Show desktop / Win+D,
+  or a tool that hides windows, could minimize the desktop calendar, and as
+  it has no taskbar button it stayed gone. It now un-minimizes itself right
+  away in the Full wallpaper and Corner layouts, and Show calendar restores it.
 
 ## 1.6.4
 
