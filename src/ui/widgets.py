@@ -188,6 +188,91 @@ class ColorChip(QAbstractButton):
         super().leaveEvent(event)
 
 
+class PresetTile(QAbstractButton):
+    """A colour preset: a small calendar drawn in the preset's colours.
+
+    Emits picked(preset), the preset being the dict it was made with.
+    """
+
+    picked = pyqtSignal(dict)
+
+    def __init__(self, preset, parent=None):
+        super().__init__(parent)
+        self.preset = dict(preset)
+        self.selected = False
+        self.setFixedSize(112, 86)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(self.preset["name"])
+        self.setAccessibleName(self.preset["name"] + " colour preset")
+        self.clicked.connect(lambda: self.picked.emit(self.preset))
+
+    def set_selected(self, on):
+        if self.selected != on:
+            self.selected = on
+            self.update()
+
+    def paintEvent(self, event):
+        t = colors_for(self)
+        pr = self.preset
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        card = QRectF(self.rect()).adjusted(2, 2, -2, -20)
+        if self.underMouse() and not self.selected:
+            card = card.adjusted(-1, -1, 1, 1)
+        # The panel, top colour to bottom colour.
+        from PyQt6.QtGui import QLinearGradient
+        g = QLinearGradient(card.topLeft(), card.bottomLeft())
+        g.setColorAt(0, QColor(pr["gradient_start"]))
+        g.setColorAt(1, QColor(pr["gradient_end"]))
+        path = QPainterPath()
+        path.addRoundedRect(card, 9, 9)
+        p.fillPath(path, g)
+        accent = QColor(pr["accent"])
+        ink = QColor(pr["text_color"])
+        # A tiny month: title, three rows of days, today in the accent.
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(ink)
+        p.drawRoundedRect(QRectF(card.x() + 9, card.y() + 8, 34, 5), 2.5, 2.5)
+        cw = (card.width() - 18) / 6
+        for row in range(3):
+            for col in range(6):
+                cell = QRectF(card.x() + 9 + col * cw, card.y() + 20 + row * 14,
+                              cw - 3, 10)
+                if (row, col) == (1, 3):
+                    p.setBrush(accent)
+                else:
+                    c = QColor(ink)
+                    c.setAlpha(38)
+                    p.setBrush(c)
+                p.drawRoundedRect(cell, 3, 3)
+        # Outline: the accent when chosen, a soft line otherwise.
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if self.selected:
+            p.setPen(QPen(QColor(t.get("accent", "#5b8cff")), 2))
+        else:
+            p.setPen(QPen(QColor(0, 0, 0, 45), 1))
+        p.drawPath(path)
+        # Name underneath.
+        p.setPen(QColor(t.get("ink", "#111318") if self.selected
+                        else t.get("muted", "#646b78")))
+        f = QFont(self.font())
+        f.setPointSizeF(max(7.5, f.pointSizeF() - 0.5))
+        if self.selected:
+            f.setBold(True)
+        p.setFont(f)
+        p.drawText(QRectF(0, self.height() - 18, self.width(), 16),
+                   Qt.AlignmentFlag.AlignCenter, pr["name"])
+        p.end()
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
+
+
 # ---------------------------------------------------------------- icons
 
 def _stroke(p, color, width=1.6):

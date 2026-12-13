@@ -5,6 +5,11 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Colour presets: Settings > Appearance has eight ready-made colour sets
+  (Sand, Midnight, Aurora, Sunset, Rose, Ocean, Lavender, Graphite), each
+  drawn as a tiny calendar. One click sets the glass panel, accent and text
+  colours together, chosen so the text stays readable. The preset in use is
+  outlined, and every colour can still be changed one by one afterwards.
 - "Show calendar" (tray menu, or a click on the tray icon) now brings the
   Full wallpaper and Corner calendar in front of your apps. It goes back
   behind them as soon as you click another app or the desktop, or press Esc.

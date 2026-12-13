@@ -29,7 +29,7 @@ from ui.startup import (is_available as startup_available,
                         set_enabled as set_startup)
 from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for, current as theme_current)
-from ui.widgets import (Toggle, ColorChip, nav_icon, badge_pixmap,
+from ui.widgets import (Toggle, ColorChip, PresetTile, nav_icon, badge_pixmap,
                         app_icon_pixmap)
 from version import __version__
 
@@ -44,6 +44,27 @@ LAYOUT_NAMES = {"corner": "Corner widget", "fullwall": "Full wallpaper",
                 "tray": "Menu bar only" if MAC else "Tray only"}
 
 WEBSITE_URL = "https://desktop-calendar-overlay-website.vercel.app/"
+
+# Ready-made colour sets: glass panel (top and bottom), accent and text.
+# Each keeps the text readable on its own panel.
+COLOUR_PRESETS = (
+    {"name": "Sand", "gradient_start": "#f3efe6", "gradient_end": "#e3dccb",
+     "accent": "#c2703d", "text_color": "#1c1a16"},
+    {"name": "Midnight", "gradient_start": "#1d2639", "gradient_end": "#0f1522",
+     "accent": "#5b8cff", "text_color": "#e8edf7"},
+    {"name": "Aurora", "gradient_start": "#12302e", "gradient_end": "#0b1f2a",
+     "accent": "#3ecf8e", "text_color": "#e6fff4"},
+    {"name": "Sunset", "gradient_start": "#3a1e2e", "gradient_end": "#21122a",
+     "accent": "#ff8a5b", "text_color": "#fff0e8"},
+    {"name": "Rose", "gradient_start": "#f8e9ee", "gradient_end": "#efd2dc",
+     "accent": "#d6457a", "text_color": "#2a1620"},
+    {"name": "Ocean", "gradient_start": "#e7f3f9", "gradient_end": "#cde3ee",
+     "accent": "#1f7fb5", "text_color": "#0f2230"},
+    {"name": "Lavender", "gradient_start": "#efebf9", "gradient_end": "#dcd4f0",
+     "accent": "#7c5cff", "text_color": "#1d1733"},
+    {"name": "Graphite", "gradient_start": "#2b2d33", "gradient_end": "#1a1c20",
+     "accent": "#ff9f43", "text_color": "#f2f2f2"},
+)
 
 # Quick accent picks, next to the full colour picker.
 ACCENT_PRESETS = ("#5b8cff", "#7c5cff", "#e255a1", "#ff6b6b", "#ff9f43",
@@ -814,6 +835,24 @@ class SettingsWindow(QDialog):
         see.body.addWidget(row)
         v.addWidget(see)
 
+        presets = _section("Colour presets",
+                           "One click sets the glass panel, accent and text "
+                           "colours. You can still fine-tune each one below.")
+        grid_w = QWidget()
+        grid = QGridLayout(grid_w)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
+        self.preset_tiles = []
+        for i, preset in enumerate(COLOUR_PRESETS):
+            tile = PresetTile(preset)
+            tile.picked.connect(self._apply_preset)
+            grid.addWidget(tile, i // 4, i % 4)
+            self.preset_tiles.append(tile)
+        grid.setColumnStretch(4, 1)
+        presets.body.addWidget(grid_w)
+        v.addWidget(presets)
+
         match = _section("Wallpaper matching")
         self.cb_auto_accent = Toggle("Pick colours that stand out against my wallpaper")
         self.cb_auto_accent.setToolTip(
@@ -1288,6 +1327,7 @@ class SettingsWindow(QDialog):
     def _changed(self, *args):
         if self._loading:
             return
+        self._mark_preset()
         self._set_dirty(True)
         self._update_preview()
 
@@ -1366,6 +1406,7 @@ class SettingsWindow(QDialog):
             self.cb_auto_accent.setChecked(bool(c.get("auto_accent", True)))
             self.sw_accent._set(c.get("accent", DEFAULT_ACCENT))
             self._mark_chip()
+            self._mark_preset()
             self.ed_palette.setText(", ".join(c.get("task_colors", [])))
             self._panel_state()
             self._reload_cals()
@@ -1682,6 +1723,40 @@ class SettingsWindow(QDialog):
             area.ensureWidgetVisible(self.card_add, 0, 40)
         self.cb_cal_type.setCurrentIndex(max(0, self.cb_cal_type.findData("ics")))
         self.ed_cal_value.setFocus()
+
+    def _apply_preset(self, preset):
+        """Use a colour preset: panel on in its colours, its accent and text."""
+        was = self._loading
+        self._loading = True        # one preview update at the end, not six
+        try:
+            self.cb_auto_accent.setChecked(False)
+            self.cb_auto_text.setChecked(False)
+            self.cb_panel.setChecked(True)
+            self.cb_auto_panel.setChecked(False)
+            if self.sl_opacity.value() < 30:
+                self.sl_opacity.setValue(45)
+            self.sw_start._set(preset["gradient_start"])
+            self.sw_end._set(preset["gradient_end"])
+            self.sw_accent._set(preset["accent"])
+            self.sw_text._set(preset["text_color"])
+        finally:
+            self._loading = was
+        self._panel_state()
+        self._mark_chip()
+        self._mark_preset()
+        self._changed()
+
+    def _mark_preset(self, *args):
+        """Outline the preset whose colours are all in use right now."""
+        now = (self.sw_start.color.lower(), self.sw_end.color.lower(),
+               self.sw_accent.color.lower(), self.sw_text.color.lower())
+        custom_panel = self.cb_panel.isChecked() and not self.cb_auto_panel.isChecked()
+        manual = not self.cb_auto_accent.isChecked() and not self.cb_auto_text.isChecked()
+        for tile in getattr(self, "preset_tiles", []):
+            pr = tile.preset
+            same = (pr["gradient_start"], pr["gradient_end"], pr["accent"],
+                    pr["text_color"]) == now
+            tile.set_selected(same and custom_panel and manual)
 
     def _accent_preset(self, colour):
         self.sw_accent._set(colour)
