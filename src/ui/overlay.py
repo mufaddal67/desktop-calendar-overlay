@@ -334,6 +334,79 @@ def _swatch_icon(color, size=14):
 _WINPOS = None
 
 
+_ESC_HOTKEY_ID = 0xDC01
+
+
+def _foreground_window():
+    """Windows: the window that has the keyboard now (0 elsewhere)."""
+    if sys.platform != "win32":
+        return 0
+    try:
+        import ctypes
+        return int(ctypes.windll.user32.GetForegroundWindow() or 0)
+    except Exception:
+        return 0
+
+
+def _force_front(widget):
+    """Really give the calendar the keyboard, so Esc reaches it.
+
+    Windows: activateWindow() alone is often refused (focus-steal guard), and
+    the window only looks in front. Joining the input of the window that has
+    the focus lets SetForegroundWindow through. macOS: activate the app.
+    """
+    if sys.platform == "darwin":
+        try:
+            from macos.desktop import activate_app
+            activate_app()
+        except Exception:
+            pass
+        return
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        k = ctypes.windll.kernel32
+        hwnd = int(widget.winId())
+        fg = u.GetForegroundWindow()
+        if int(fg or 0) == hwnd:
+            return
+        ours = k.GetCurrentThreadId()
+        theirs = u.GetWindowThreadProcessId(fg, None) if fg else 0
+        joined = bool(theirs and theirs != ours
+                      and u.AttachThreadInput(theirs, ours, True))
+        try:
+            u.BringWindowToTop(hwnd)
+            u.SetForegroundWindow(hwnd)
+            u.SetFocus(hwnd)
+        finally:
+            if joined:
+                u.AttachThreadInput(theirs, ours, False)
+    except Exception:
+        pass
+
+
+def _esc_hotkey(widget, on):
+    """Windows: while Show calendar holds it in front, Esc anywhere sends it
+    back, even if another app still has the keyboard."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        u = ctypes.windll.user32
+        hwnd = int(widget.winId())
+        if on:
+            if not getattr(widget, "_esc_registered", False):
+                widget._esc_registered = bool(
+                    u.RegisterHotKey(hwnd, _ESC_HOTKEY_ID, 0x4000, 0x1B))  # MOD_NOREPEAT, VK_ESCAPE
+        elif getattr(widget, "_esc_registered", False):
+            u.UnregisterHotKey(hwnd, _ESC_HOTKEY_ID)
+            widget._esc_registered = False
+    except Exception:
+        pass
+
+
 def _pin_bottom(msg_ptr):
     """Rewrite a WM_WINDOWPOSCHANGING message so the window stays at the bottom."""
     global _WINPOS
@@ -1315,6 +1388,12 @@ class Overlay(QWidget):
         self._mac_level()
         self.raise_()
         self.activateWindow()
+        self._peek_fg_start = _foreground_window()
+        self._peek_had_focus = False
+        _force_front(self)
+        # Esc must work even when the system kept the keyboard on another app
+        # (Windows often does: a window may not take the focus by itself).
+        _esc_hotkey(self, True)
         self.update()
         if not hasattr(self, "_peek_timer"):
             self._peek_timer = QTimer(self)
@@ -1332,6 +1411,17 @@ class Overlay(QWidget):
         # Give Windows / macOS a moment to hand it the focus first.
         if time.time() - self._peek_started < 1.0:
             return
+        if sys.platform == "win32":
+            # Qt can believe it is active while Windows kept another app in
+            # front, so ask Windows. End when another window takes over; if
+            # the calendar never got the focus, when the front window changes.
+            fg = _foreground_window()
+            if fg == int(self.winId()):
+                self._peek_had_focus = True
+                return
+            if self._peek_had_focus or fg != self._peek_fg_start:
+                self._end_peek()
+            return
         if not self.isActiveWindow():
             self._end_peek()
 
@@ -1339,6 +1429,7 @@ class Overlay(QWidget):
         if not getattr(self, "_peeking", False):
             return
         self._peeking = False
+        _esc_hotkey(self, False)
         try:
             self._peek_timer.stop()
         except Exception:
@@ -2807,6 +2898,16 @@ class Overlay(QWidget):
         WM_WINDOWPOSCHANGING first; here it is turned into "go to the bottom",
         so the calendar never covers another app, not even for a moment.
         """
+        if sys.platform == "win32" and getattr(self, "_peeking", False):
+            try:
+                import ctypes
+                from ctypes import wintypes
+                msg = wintypes.MSG.from_address(int(message))
+                if msg.message == 0x0312 and msg.wParam == _ESC_HOTKEY_ID:  # WM_HOTKEY
+                    QTimer.singleShot(0, self._end_peek)
+                    return True, 0
+            except Exception:
+                pass
         if sys.platform == "win32" and self._pinned_to_desktop():
             try:
                 _pin_bottom(int(message))

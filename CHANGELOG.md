@@ -5,6 +5,11 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- One Esc press now always sends the calendar back after Show calendar.
+  Windows often kept the keyboard on the app you were in, so Esc never
+  reached the calendar and it stayed in front. The calendar now really takes
+  the focus, Esc works even if it doesn't, and clicking another app ends it
+  reliably. macOS brings the app forward so Esc reaches it there too.
 - Show calendar shows a small hint at the bottom: press Esc, or click
   anywhere else, to send the calendar back.
 - Removed the small accent bar before the day name under the clock; it

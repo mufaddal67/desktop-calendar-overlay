@@ -79,3 +79,15 @@ def set_click_through(qwidget, on):
         return True
     except Exception:
         return False
+
+
+def activate_app():
+    """Bring this app to the front so its window gets the keyboard (Esc)."""
+    try:
+        from AppKit import NSApp, NSApplication
+        app = NSApp() if callable(NSApp) else NSApp
+        if app is None:
+            app = NSApplication.sharedApplication()
+        app.activateIgnoringOtherApps_(True)
+    except Exception:
+        pass
