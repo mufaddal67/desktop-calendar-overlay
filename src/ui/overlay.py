@@ -209,10 +209,40 @@ def _accent(cfg):
     return _fit(c, _surface_dark(cfg))
 
 
+# Bold text colours that rarely appear in wallpapers, so the calendar pops:
+# for a dark surface, then for a light one. The second of each pair is used
+# when the accent is already close to the first, so the two stay apart.
+VIBRANT_ON_DARK = ("#ffd23f", "#ff6fb5")     # strong yellow, hot pink
+VIBRANT_ON_LIGHT = ("#8c1c3c", "#0e5f63")    # burgundy, deep teal
+
+
+def _hue_gap(a, b):
+    ha, hb = QColor(a).hslHue(), QColor(b).hslHue()
+    if ha < 0 or hb < 0:
+        return 180
+    d = abs(ha - hb) % 360
+    return min(d, 360 - d)
+
+
+def _vibrant_ink(cfg, dark):
+    first, second = VIBRANT_ON_DARK if dark else VIBRANT_ON_LIGHT
+    try:
+        accent = _accent(cfg)
+        if accent.hslSaturation() > 60 and _hue_gap(first, accent) < 35:
+            return second
+    except Exception:
+        pass
+    return first
+
+
 def _ink(cfg, a=255):
     """Text colour: opposite the wallpaper, or the colour the user chose."""
     if cfg.get("auto_text", True):
-        hex_ink = LIGHT_INK if _surface_dark(cfg) else DARK_INK
+        dark = _surface_dark(cfg)
+        if cfg.get("vibrant_text", True):
+            hex_ink = _vibrant_ink(cfg, dark)
+        else:
+            hex_ink = LIGHT_INK if dark else DARK_INK
     else:
         hex_ink = cfg.get("text_color", DARK_INK)
     c = QColor(hex_ink)

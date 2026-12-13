@@ -33,6 +33,7 @@ DEFAULTS = {
     "accent": "#5b8cff",
     "text_color": "#14161b",     # clock, dates and task text
     "auto_text": True,            # follow the wallpaper, until the user picks
+    "vibrant_text": True,         # with auto_text: bold yellow / burgundy text
     "auto_accent": True,          # accent and day outlines oppose the wallpaper
     "gradient_enabled": True,    # glass panel behind the calendar
     "auto_panel": True,           # panel tint follows the wallpaper

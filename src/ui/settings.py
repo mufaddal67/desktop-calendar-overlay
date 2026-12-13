@@ -861,6 +861,13 @@ class SettingsWindow(QDialog):
         match.form.addRow(self.cb_auto_accent)
         self.cb_auto_text = Toggle("Light text on dark wallpapers, dark text on light ones")
         match.form.addRow(self.cb_auto_text)
+        self.cb_vibrant = Toggle("Make it bold: yellow on dark wallpapers, "
+                                 "burgundy on light ones")
+        self.cb_vibrant.setToolTip(
+            "Plain white or black text can vanish into a wallpaper. A bold "
+            "colour that wallpapers rarely use keeps the calendar easy to spot.")
+        match.form.addRow(self.cb_vibrant)
+        self.cb_auto_text.toggled.connect(self.cb_vibrant.setEnabled)
         match.form.addRow(_heading("The calendar looks at the wallpaper again "
                                    "every few minutes, so a new wallpaper is "
                                    "picked up by itself."))
@@ -1403,6 +1410,8 @@ class SettingsWindow(QDialog):
             self.sw_end._set(c.get("gradient_end", "#e3dccb"))
             self.sw_text._set(c.get("text_color", "#14161b"))
             self.cb_auto_text.setChecked(bool(c.get("auto_text", True)))
+            self.cb_vibrant.setChecked(bool(c.get("vibrant_text", True)))
+            self.cb_vibrant.setEnabled(self.cb_auto_text.isChecked())
             self.cb_auto_accent.setChecked(bool(c.get("auto_accent", True)))
             self.sw_accent._set(c.get("accent", DEFAULT_ACCENT))
             self._mark_chip()
@@ -1899,6 +1908,7 @@ class SettingsWindow(QDialog):
         c["gradient_end"] = self.sw_end.color
         c["text_color"] = self.sw_text.color
         c["auto_text"] = self.cb_auto_text.isChecked()
+        c["vibrant_text"] = self.cb_vibrant.isChecked()
         c["auto_accent"] = self.cb_auto_accent.isChecked()
         c["accent"] = self.sw_accent.color
         palette = [p.strip() for p in self.ed_palette.text().split(",")

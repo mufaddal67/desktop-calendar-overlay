@@ -5,6 +5,12 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Bold text by default: when the text follows the wallpaper, it is now a
+  strong yellow on dark wallpapers and a deep burgundy on light ones, instead
+  of white or black that can vanish into the picture. If the accent is
+  already close to that colour, hot pink or deep teal is used instead.
+  Settings > Appearance > Wallpaper matching has a switch to go back to
+  plain white and black. A text colour you picked yourself is left alone.
 - Fixed: running the app from source (as developers do) deleted the
   installed app's Start menu shortcut. Only shortcuts that start Python are
   cleaned up now.
