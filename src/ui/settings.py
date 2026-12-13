@@ -16,7 +16,8 @@ from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout,
                              QListWidget, QListWidgetItem, QSpinBox,
                              QDoubleSpinBox, QSlider, QStackedWidget, QWidget,
                              QDateEdit, QColorDialog, QMessageBox, QFileDialog,
-                             QFrame, QScrollArea, QInputDialog, QTimeEdit)
+                             QFrame, QScrollArea, QInputDialog, QTimeEdit,
+                             QGridLayout)
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import load as load_config, save as save_config, calendar_source
@@ -27,14 +28,30 @@ from integrations.apple_calendar import list_calendars as apple_list_calendars
 from ui.startup import (is_available as startup_available,
                         set_enabled as set_startup)
 from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
-                      ACCENT, ink_for)
+                      ACCENT, ink_for, current as theme_current)
+from ui.widgets import (Toggle, ColorChip, nav_icon, badge_pixmap,
+                        app_icon_pixmap)
 from version import __version__
 
 CAL_TYPES = [("iCal link or file (Google, Outlook, iCloud, .ics)", "ics"),
              ("Google Calendar (signed in)", "google")]
 
+MAC = sys.platform == "darwin"
+# The tray icon lives in the menu bar on macOS.
+TRAY_WORD = "menu bar" if MAC else "tray"
+
 LAYOUT_NAMES = {"corner": "Corner widget", "fullwall": "Full wallpaper",
-                "tray": "Tray only"}
+                "tray": "Menu bar only" if MAC else "Tray only"}
+
+WEBSITE_URL = "https://desktop-calendar-overlay-website.vercel.app/"
+
+# Quick accent picks, next to the full colour picker.
+ACCENT_PRESETS = ("#5b8cff", "#7c5cff", "#e255a1", "#ff6b6b", "#ff9f43",
+                  "#f5c542", "#3ecf8e", "#2ec5d3")
+
+# How each kind of calendar is named in the list.
+CAL_KINDS = {"ics": "Link or file", "google": "Google", "apple": "iCloud",
+             "outlook": "Outlook"}
 
 
 def _text_color(bg):
@@ -330,7 +347,13 @@ class CalendarPreview(QWidget):
         bp.scale(buf.width() / rect.width(), buf.height() / rect.height())
         ov.render(bp, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
         bp.end()
+        try:
+            see = max(0.2, min(1.0, float(cfg.get("calendar_opacity", 1.0))))
+        except (TypeError, ValueError):
+            see = 1.0
+        p.setOpacity(see)
         p.drawPixmap(target, buf, QRectF(buf.rect()))
+        p.setOpacity(1.0)
 
         if layout == "tray":
             # Tray only: show where it opens from.
@@ -344,7 +367,7 @@ class CalendarPreview(QWidget):
             f.setPointSizeF(8.5)
             p.setFont(f)
             p.drawText(note, Qt.AlignmentFlag.AlignCenter,
-                       "Hidden until you click the tray icon")
+                       f"Hidden until you click the {TRAY_WORD} icon")
         p.setClipping(False)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(QColor(0, 0, 0, 40), 1))
@@ -366,16 +389,46 @@ def _intro(text):
     return lab
 
 
-def _section(title):
-    box = QGroupBox(title)
-    form = QFormLayout(box)
-    form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-    form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
-    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-    form.setHorizontalSpacing(18)
-    form.setVerticalSpacing(10)
-    box.form = form
-    return box
+class SectionCard(QFrame):
+    """A rounded card with its title inside, and a form for its rows."""
+
+    def __init__(self, title, hint=""):
+        super().__init__()
+        self.setObjectName("Card")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(20, 16, 20, 18)
+        v.setSpacing(12)
+        head = QVBoxLayout()
+        head.setSpacing(2)
+        self._title = QLabel(title)
+        self._title.setObjectName("CardTitle")
+        head.addWidget(self._title)
+        if hint:
+            h = QLabel(hint)
+            h.setObjectName("CardHint")
+            h.setWordWrap(True)
+            head.addWidget(h)
+        v.addLayout(head)
+        form = QFormLayout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
+        form.setHorizontalSpacing(18)
+        form.setVerticalSpacing(10)
+        v.addLayout(form)
+        self.form = form
+        self.body = v
+
+    def title(self):
+        return self._title.text()
+
+    def setTitle(self, text):
+        self._title.setText(text)
+
+
+def _section(title, hint=""):
+    return SectionCard(title, hint)
 
 
 def _color_row(color):
@@ -388,8 +441,10 @@ def _color_row(color):
     return row, sw
 
 
+NAV_ICONS = ("appearance", "placement", "clock", "calendars", "days")
+
 PAGES = (
-    ("Appearance", "Colours, glass panel and text. The preview on the right "
+    ("Appearance", "Opacity, colours, glass panel and text. The preview on the right "
                    "updates as you go."),
     ("Placement", "Where the calendar sits and how it behaves around other "
                   "windows."),
@@ -516,7 +571,7 @@ class SettingsWindow(QDialog):
         self._loading = False
         load_bundled_fonts()
         self.setWindowTitle("Desktop Calendar Settings")
-        self.setMinimumSize(1040, 700)
+        self.setMinimumSize(1060, 700)
         self.setModal(False)
         self.setWindowFlags(self.windowFlags() | Qt.WindowType.WindowMinimizeButtonHint
                             | Qt.WindowType.WindowMaximizeButtonHint)
@@ -529,23 +584,60 @@ class SettingsWindow(QDialog):
         # ---- sidebar ----
         side = QFrame()
         side.setObjectName("Sidebar")
-        side.setFixedWidth(210)
+        side.setFixedWidth(212)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(14, 20, 14, 16)
+        sl.setContentsMargins(14, 18, 14, 14)
         sl.setSpacing(4)
+        brand = QHBoxLayout()
+        brand.setSpacing(10)
+        logo_pm = app_icon_pixmap(34)
+        if logo_pm is not None:
+            logo = QLabel()
+            logo.setPixmap(logo_pm)
+            logo.setFixedSize(34, 34)
+            brand.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
+        names = QVBoxLayout()
+        names.setSpacing(0)
         title = QLabel("DESKTOP CALENDAR")
-        title.setObjectName("AppTitle")
+        title.setObjectName("BrandTitle")
         ver = QLabel("Version " + __version__)
         ver.setObjectName("AppSubtitle")
-        sl.addWidget(title)
-        sl.addWidget(ver)
+        names.addWidget(title)
+        names.addWidget(ver)
+        brand.addLayout(names, 1)
+        sl.addLayout(brand)
         sl.addSpacing(18)
         self.nav = QListWidget()
         self.nav.setObjectName("NavSidebar")
         self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setCursor(Qt.CursorShape.PointingHandCursor)
+        from PyQt6.QtCore import QSize as _QSize
+        self.nav.setIconSize(_QSize(18, 18))
         sl.addWidget(self.nav, 1)
+
+        # Bottom of the sidebar: how many calendars, and two small links.
+        sfoot = QFrame()
+        sfoot.setObjectName("SidebarFoot")
+        sfl = QVBoxLayout(sfoot)
+        sfl.setContentsMargins(4, 12, 4, 0)
+        sfl.setSpacing(2)
+        self.lbl_side_status = QLabel("")
+        self.lbl_side_status.setObjectName("SideMeta")
+        self.lbl_side_status.setWordWrap(True)
+        sfl.addWidget(self.lbl_side_status)
+        sfl.addSpacing(4)
+        whats = QPushButton("What's new in " + __version__)
+        whats.setObjectName("Link")
+        whats.setCursor(Qt.CursorShape.PointingHandCursor)
+        whats.clicked.connect(self._whats_new)
+        site = QPushButton("Website and help")
+        site.setObjectName("Link")
+        site.setCursor(Qt.CursorShape.PointingHandCursor)
+        site.clicked.connect(self._open_website)
+        sfl.addWidget(whats)
+        sfl.addWidget(site)
+        sl.addWidget(sfoot)
         root.addWidget(side)
 
         # ---- page column + preview column, footer under both ----
@@ -571,7 +663,7 @@ class SettingsWindow(QDialog):
 
         prev = QFrame()
         prev.setObjectName("PreviewPanel")
-        prev.setFixedWidth(360)
+        prev.setFixedWidth(330)
         pl = QVBoxLayout(prev)
         pl.setContentsMargins(18, 22, 18, 16)
         pl.setSpacing(8)
@@ -593,7 +685,8 @@ class SettingsWindow(QDialog):
         fl.setContentsMargins(20, 12, 20, 12)
         fl.setSpacing(8)
         self.lbl_state = QLabel("")
-        self.lbl_state.setObjectName("FieldHint")
+        self.lbl_state.setObjectName("StatusDot")
+        self.lbl_state.setMinimumWidth(220)
         fl.addWidget(self.lbl_state)
         fl.addStretch(1)
         self.btn_cancel = QPushButton("Cancel")
@@ -609,6 +702,8 @@ class SettingsWindow(QDialog):
             fl.addWidget(b)
         main.addWidget(foot)
         root.addLayout(main, 1)
+        from PyQt6.QtGui import QKeySequence, QShortcut
+        QShortcut(QKeySequence.StandardKey.Save, self, activated=self._save)
 
         self._add_page(self._colour_tab)
         self._add_page(self._layout_tab)
@@ -628,7 +723,16 @@ class SettingsWindow(QDialog):
         if dark is None:
             dark = bool(self.cfg.get("dark_mode", False))
         self.setStyleSheet(settings_qss(self.cfg.get("accent", DEFAULT_ACCENT), dark=dark))
+        # Painted switches and icons use this window's own colours.
+        self.theme_colors = dict(theme_current())
         apply_dark_title_bar(self, dark)
+        nav = getattr(self, "nav", None)
+        if nav is not None:
+            t = self.theme_colors
+            for i in range(nav.count()):
+                nav.item(i).setIcon(nav_icon(NAV_ICONS[i], t["muted"], t["accent"]))
+        for w in self.findChildren(Toggle) + self.findChildren(ColorChip):
+            w.update()
 
     # ---------- pages ----------
     def _add_page(self, builder):
@@ -645,22 +749,24 @@ class SettingsWindow(QDialog):
         item = QListWidgetItem(title)
         item.setTextAlignment(Qt.AlignmentFlag.AlignLeft |
                               Qt.AlignmentFlag.AlignVCenter)
+        t = getattr(self, "theme_colors", None) or theme_current()
+        item.setIcon(nav_icon(NAV_ICONS[self.stack.count() - 1],
+                              t["muted"], t["accent"]))
         self.nav.addItem(item)
 
     def _capitalise_labels(self):
         """Capitals for section titles, field labels and buttons."""
-        for box in self.findChildren(QGroupBox):
+        for box in self.findChildren(SectionCard):
             box.setTitle(_caps(box.title()))
-            form = box.layout()
-            if not isinstance(form, QFormLayout):
-                continue
+            form = box.form
             for row in range(form.rowCount()):
                 item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
                 if item and item.widget() and isinstance(item.widget(), QLabel):
                     label = item.widget()
                     label.setText(_caps(label.text()))
         for button in self.findChildren(QPushButton):
-            if isinstance(button, ColorSwatch) or not button.text():
+            if (isinstance(button, ColorSwatch) or not button.text()
+                    or button.objectName() == "Link"):
                 continue
             button.setText(_caps(button.text()))
 
@@ -676,19 +782,45 @@ class SettingsWindow(QDialog):
     def _page(self):
         page = QWidget()
         v = QVBoxLayout(page)
-        v.setSpacing(4)
+        v.setSpacing(14)
         return page, v
 
     def _colour_tab(self):
         page, v = self._page()
 
+        see = _section("Opacity",
+                       "How solid the whole calendar is. Slide left to let "
+                       "more of your wallpaper show through it.")
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(12)
+        lo = QLabel("See-through")
+        lo.setObjectName("FieldHint")
+        hi = QLabel("Solid")
+        hi.setObjectName("FieldHint")
+        self.sl_see = QSlider(Qt.Orientation.Horizontal)
+        self.sl_see.setRange(20, 100)
+        self.sl_see.setPageStep(10)
+        self.lbl_see = QLabel("100%")
+        self.lbl_see.setObjectName("CardTitle")
+        self.lbl_see.setFixedWidth(48)
+        self.lbl_see.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.sl_see.valueChanged.connect(lambda n: self.lbl_see.setText(f"{n}%"))
+        rl.addWidget(lo)
+        rl.addWidget(self.sl_see, 1)
+        rl.addWidget(hi)
+        rl.addWidget(self.lbl_see)
+        see.body.addWidget(row)
+        v.addWidget(see)
+
         match = _section("Wallpaper matching")
-        self.cb_auto_accent = QCheckBox("Pick colours that stand out against my wallpaper")
+        self.cb_auto_accent = Toggle("Pick colours that stand out against my wallpaper")
         self.cb_auto_accent.setToolTip(
             "Reads the wallpaper behind the calendar and uses its opposite "
             "colour for today, the date line and the outline of every day.")
         match.form.addRow(self.cb_auto_accent)
-        self.cb_auto_text = QCheckBox("Light text on dark wallpapers, dark text on light ones")
+        self.cb_auto_text = Toggle("Light text on dark wallpapers, dark text on light ones")
         match.form.addRow(self.cb_auto_text)
         match.form.addRow(_heading("The calendar looks at the wallpaper again "
                                    "every few minutes, so a new wallpaper is "
@@ -696,12 +828,12 @@ class SettingsWindow(QDialog):
         v.addWidget(match)
 
         panel = _section("Glass panel")
-        self.cb_panel = QCheckBox("Show a glass panel behind the calendar")
+        self.cb_panel = Toggle("Show a glass panel behind the calendar")
         self.cb_panel.toggled.connect(self._panel_state)
         panel.form.addRow(self.cb_panel)
         row, self.sl_opacity, self.lbl_opacity = self._strength_row()
         panel.form.addRow("Strength", row)
-        self.cb_auto_panel = QCheckBox("Tint the panel from the wallpaper")
+        self.cb_auto_panel = Toggle("Tint the panel from the wallpaper")
         self.cb_auto_panel.toggled.connect(self._panel_state)
         panel.form.addRow(self.cb_auto_panel)
         row, self.sw_start = _color_row(self.cfg.get("gradient_start", "#f3efe6"))
@@ -714,6 +846,19 @@ class SettingsWindow(QDialog):
         row, self.sw_accent = _color_row(self.cfg.get("accent", DEFAULT_ACCENT))
         colours.form.addRow("Accent", row)
         self.sw_accent.changed.connect(self._accent_picked)
+        chips = QWidget()
+        chl = QHBoxLayout(chips)
+        chl.setContentsMargins(0, 0, 0, 0)
+        chl.setSpacing(4)
+        self.accent_chips = []
+        for colour in ACCENT_PRESETS:
+            chip = ColorChip(colour)
+            chip.picked.connect(self._accent_preset)
+            chl.addWidget(chip)
+            self.accent_chips.append(chip)
+        chl.addStretch(1)
+        self.sw_accent.changed.connect(self._mark_chip)
+        colours.form.addRow("", chips)
         row, self.sw_text = _color_row(self.cfg.get("text_color", "#14161b"))
         colours.form.addRow("Text", row)
         self.sw_text.changed.connect(self._text_picked)
@@ -736,11 +881,12 @@ class SettingsWindow(QDialog):
         self.spin_scale.setSingleStep(0.05)
         self.spin_scale.setDecimals(2)
         self.spin_scale.setSuffix(" ×")
+        self.spin_scale.setMaximumWidth(140)
         text.form.addRow("Size", self.spin_scale)
         v.addWidget(text)
 
         win = _section("This window")
-        self.cb_dark_mode = QCheckBox("Dark mode")
+        self.cb_dark_mode = Toggle("Dark mode")
         self.cb_dark_mode.toggled.connect(lambda on: self._restyle(on))
         win.form.addRow(self.cb_dark_mode)
         v.addWidget(win)
@@ -753,7 +899,8 @@ class SettingsWindow(QDialog):
         self.cb_layout = QComboBox()
         self.cb_layout.addItem("Corner widget: a card on the desktop", "corner")
         self.cb_layout.addItem("Full wallpaper: across the whole screen", "fullwall")
-        self.cb_layout.addItem("Tray only: opens from the tray icon", "tray")
+        self.cb_layout.addItem(f"{LAYOUT_NAMES['tray']}: opens from the "
+                               f"{TRAY_WORD} icon", "tray")
         place.form.addRow("Layout", self.cb_layout)
         self.cb_view = QComboBox()
         self.cb_view.addItem("Month", "month")
@@ -771,18 +918,23 @@ class SettingsWindow(QDialog):
         v.addWidget(place)
 
         behave = _section("Behaviour")
-        self.cb_desktop_only = QCheckBox("Keep it on the desktop, behind other apps")
-        self.cb_icons_on_top = QCheckBox("Keep the desktop icons in front of it (full wallpaper)")
+        self.cb_desktop_only = Toggle("Keep it on the desktop, behind other apps")
+        self.cb_icons_on_top = Toggle("Keep the desktop icons in front of it (full wallpaper)")
         self.cb_icons_on_top.setToolTip(
             "Full wallpaper only. The icons stay on top of the calendar.")
-        self.cb_edge_snap = QCheckBox("Snap to the screen edges when I drag it")
-        self.cb_fade_in = QCheckBox("Fade in when it appears")
-        self.cb_startup = QCheckBox("Open when I sign in")
+        self.cb_edge_snap = Toggle("Snap to the screen edges when I drag it")
+        self.cb_fade_in = Toggle("Fade in when it appears")
+        self.cb_startup = Toggle("Open when I sign in")
         if not startup_available():
             self.cb_startup.setEnabled(False)
             self.cb_startup.setText("Open when I sign in (not available here)")
         for cb in (self.cb_desktop_only, self.cb_icons_on_top, self.cb_edge_snap,
                    self.cb_fade_in, self.cb_startup):
+            if cb is self.cb_icons_on_top and MAC:
+                # macOS: the calendar always sits just above the desktop
+                # icons; there is no layer under them to move it to.
+                cb.hide()
+                continue
             behave.form.addRow(cb)
         v.addWidget(behave)
 
@@ -804,9 +956,9 @@ class SettingsWindow(QDialog):
     def _clock_tab(self):
         page, v = self._page()
         clock = _section("Clock")
-        self.cb_show_clock = QCheckBox("Show the clock and date")
-        self.cb_clock_24h = QCheckBox("24-hour time")
-        self.cb_clock_drag = QCheckBox("Let me drag the clock to a new spot")
+        self.cb_show_clock = Toggle("Show the clock and date")
+        self.cb_clock_24h = Toggle("24-hour time")
+        self.cb_clock_drag = Toggle("Let me drag the clock to a new spot")
         for cb in (self.cb_show_clock, self.cb_clock_24h, self.cb_clock_drag):
             clock.form.addRow(cb)
         reset = QPushButton("Reset clock position")
@@ -820,37 +972,45 @@ class SettingsWindow(QDialog):
         v.addWidget(clock)
 
         upcoming = _section("Coming up")
-        self.cb_next_up = QCheckBox("Show what is next today at the bottom of the calendar")
+        self.cb_next_up = Toggle("Show what is next today at the bottom of the calendar")
         upcoming.form.addRow(self.cb_next_up)
         self.spin_remind = QSpinBox()
         self.spin_remind.setRange(0, 120)
         self.spin_remind.setSuffix(" min before")
         self.spin_remind.setSpecialValueText("Off")
         upcoming.form.addRow("Remind me", self.spin_remind)
+        self.spin_remind.setMaximumWidth(200)
         self.spin_headsup = QSpinBox()
         self.spin_headsup.setRange(0, 180)
         self.spin_headsup.setSingleStep(15)
         self.spin_headsup.setSuffix(" min before")
         self.spin_headsup.setSpecialValueText("Off")
         upcoming.form.addRow("Early heads-up", self.spin_headsup)
-        self.cb_evening = QCheckBox("Evening note about tomorrow at")
+        self.spin_headsup.setMaximumWidth(200)
+        self.cb_evening = Toggle("")
+        self.cb_evening.setToolTip("Evening note about tomorrow")
         self.time_evening = QTimeEdit()
         self.time_evening.setDisplayFormat("HH:mm")
+        self.time_evening.setFixedWidth(96)
         self.cb_evening.toggled.connect(self.time_evening.setEnabled)
         ev_row = QWidget()
         evl = QHBoxLayout(ev_row)
         evl.setContentsMargins(0, 0, 0, 0)
-        evl.addWidget(self.cb_evening)
+        evl.setSpacing(12)
+        ev_lab = QLabel("Evening note about tomorrow at")
+        ev_lab.setObjectName("RowLabel")
+        evl.addWidget(ev_lab, 1)
         evl.addWidget(self.time_evening)
-        evl.addStretch(1)
+        evl.addWidget(self.cb_evening)
         upcoming.form.addRow(ev_row)
         upcoming.form.addRow(_heading("Reminders appear as a small notice from the "
-                                      "tray icon, never a window. Online meetings "
+                                      f"{TRAY_WORD} icon, never a window. Online meetings "
                                       "get a Join Now button on the calendar 10 "
                                       "minutes before they start."))
         v.addWidget(upcoming)
 
         months = _section("Moving around")
+        months.body.setSpacing(6)
         months.form.addRow(_heading("Use the round arrows next to the month, or "
                                     "the arrow keys. Today, or the T key, jumps "
                                     "back to the current month."))
@@ -858,78 +1018,136 @@ class SettingsWindow(QDialog):
         v.addStretch(1)
         return page
 
-    def _calendar_sync_tab(self):
-        page, v = self._page()
-        v.setSpacing(10)
-
-        # Google by its private iCal link: no sign-in, no "unverified app"
-        # warning from Google, works for any Google account.
-        glink = QHBoxLayout()
-        glink.setSpacing(12)
-        self.btn_google_link = QPushButton("Add Google Calendar...")
-        self.btn_google_link.setObjectName("Primary")
-        self.btn_google_link.clicked.connect(self._google_link)
-        lbl_glink = QLabel("Google Calendar: copy your calendar's secret iCal "
-                           "address and paste it in. No sign-in needed.")
-        lbl_glink.setObjectName("Hint")
-        lbl_glink.setWordWrap(True)
-        glink.addWidget(self.btn_google_link, 0)
-        glink.addWidget(lbl_glink, 1)
-        v.addLayout(glink)
-
-        goog = QHBoxLayout()
-        goog.setSpacing(12)
-        self.btn_google = QPushButton("Sign in with Google...")
-        self.btn_google.clicked.connect(self._google_login)
-        self.lbl_google = QLabel("")
-        self.lbl_google.setObjectName("Hint")
-        self.lbl_google.setWordWrap(True)
-        goog.addWidget(self.btn_google, 0)
-        goog.addWidget(self.lbl_google, 1)
-        v.addLayout(goog)
-
-        apple_row = QHBoxLayout()
-        apple_row.setSpacing(12)
-        self.btn_apple = QPushButton("Sign in with Apple...")
-        self.btn_apple.clicked.connect(self._apple_login)
-        lbl_apple = QLabel("Apple iCloud: sign in with your Apple ID and an "
-                           "app-specific password.")
-        lbl_apple.setObjectName("Hint")
-        lbl_apple.setWordWrap(True)
-        apple_row.addWidget(self.btn_apple, 0)
-        apple_row.addWidget(lbl_apple, 1)
-        v.addLayout(apple_row)
-
-        ms_row = QHBoxLayout()
-        ms_row.setSpacing(12)
-        self.btn_outlook = QPushButton("Sign in with Outlook...")
-        self.btn_outlook.clicked.connect(self._outlook_login)
-        self.lbl_outlook = QLabel("")
-        self.lbl_outlook.setObjectName("Hint")
-        self.lbl_outlook.setWordWrap(True)
-        ms_row.addWidget(self.btn_outlook, 0)
-        ms_row.addWidget(self.lbl_outlook, 1)
-        v.addLayout(ms_row)
-
-        self.lst_cal = QListWidget()
-        self.lst_cal.setMinimumHeight(140)
-        self.lst_cal.itemChanged.connect(self._cal_checked)
-        v.addWidget(self.lst_cal, 1)
-
+    def _provider_tile(self, badge, fill, name, text, button, extra=None):
+        """One way to add calendars: a badge, a line of text, a button."""
+        tile = QFrame()
+        tile.setObjectName("Tile")
+        v = QVBoxLayout(tile)
+        v.setContentsMargins(14, 14, 14, 14)
+        v.setSpacing(8)
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        b = QLabel()
+        b.setPixmap(badge_pixmap(badge, fill, 32))
+        b.setFixedSize(32, 32)
+        top.addWidget(b)
+        title = QLabel(name)
+        title.setObjectName("TileTitle")
+        top.addWidget(title, 1)
+        pill = QLabel("Connected")
+        pill.setObjectName("Pill")
+        pill.hide()
+        top.addWidget(pill, 0, Qt.AlignmentFlag.AlignTop)
+        v.addLayout(top)
+        if isinstance(text, QLabel):
+            lab = text
+        else:
+            lab = QLabel(text)
+        lab.setObjectName("TileText")
+        lab.setWordWrap(True)
+        lab.setMinimumHeight(34)
+        lab.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        v.addWidget(lab, 1)
         row = QHBoxLayout()
-        rm = QPushButton("Remove selected")
-        rm.clicked.connect(self._remove_cal)
-        syn = QPushButton("Sync now")
-        syn.clicked.connect(self._sync_now)
-        clean = QPushButton("Remove duplicates")
-        clean.clicked.connect(self._clean_now)
-        row.addWidget(rm)
-        row.addWidget(syn)
-        row.addWidget(clean)
+        row.setSpacing(10)
+        button.setObjectName(button.objectName() or "Small")
+        row.addWidget(button)
+        if extra is not None:
+            extra.setObjectName("Link")
+            extra.setCursor(Qt.CursorShape.PointingHandCursor)
+            row.addWidget(extra)
         row.addStretch(1)
         v.addLayout(row)
+        tile.pill = pill
+        return tile
 
-        add = _section("Add a calendar")
+    def _calendar_sync_tab(self):
+        page, v = self._page()
+
+        # ---- ways to add calendars, as four tiles ----
+        add_ways = _section("Connect a calendar",
+                            "Pick where your events live. You can add as many "
+                            "calendars as you like.")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+
+        # Google by its private iCal link: no sign-in, no "unverified app"
+        # warning from Google, works for any Google account. Signing in is
+        # kept as the second, advanced way.
+        self.btn_google_link = QPushButton("Add with link...")
+        self.btn_google_link.setObjectName("Primary")
+        self.btn_google_link.clicked.connect(self._google_link)
+        self.btn_google = QPushButton("Sign in instead")
+        self.btn_google.clicked.connect(self._google_login)
+        self.lbl_google = QLabel("")
+        self.tile_google = self._provider_tile(
+            "G", "#4285f4", "Google Calendar",
+            "Paste your calendar's secret iCal address. No sign-in needed.",
+            self.btn_google_link, self.btn_google)
+
+        self.btn_apple = QPushButton("Sign in...")
+        self.btn_apple.clicked.connect(self._apple_login)
+        self.tile_apple = self._provider_tile(
+            "iC", "#6e6e73", "Apple iCloud",
+            "Sign in with your Apple ID and an app-specific password.",
+            self.btn_apple)
+
+        self.btn_outlook = QPushButton("Sign in...")
+        self.btn_outlook.clicked.connect(self._outlook_login)
+        self.lbl_outlook = QLabel("")
+        self.tile_outlook = self._provider_tile(
+            "O", "#0f6cbd", "Outlook", self.lbl_outlook, self.btn_outlook)
+
+        btn_other = QPushButton("Add link or file...")
+        btn_other.clicked.connect(self._focus_add_form)
+        self.tile_other = self._provider_tile(
+            ".ics", "#7c5cff", "Any other calendar",
+            "Any iCal (.ics) link or file: work, school, sports, holidays.",
+            btn_other)
+        grid.addWidget(self.tile_google, 0, 0)
+        grid.addWidget(self.tile_apple, 0, 1)
+        grid.addWidget(self.tile_outlook, 1, 0)
+        grid.addWidget(self.tile_other, 1, 1)
+        add_ways.body.addLayout(grid)
+        v.addWidget(add_ways)
+
+        # ---- the calendars you have ----
+        mine = _section("Your calendars",
+                        "Untick a calendar to hide it without removing it.")
+        self.lst_cal = QListWidget()
+        self.lst_cal.setMinimumHeight(150)
+        self.lst_cal.itemChanged.connect(self._cal_checked)
+        self.lbl_no_cals = QLabel("No calendars yet. Connect one above and its "
+                                  "events appear on the desktop.")
+        self.lbl_no_cals.setObjectName("Empty")
+        self.lbl_no_cals.setWordWrap(True)
+        self.lbl_no_cals.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        mine.body.addWidget(self.lst_cal, 1)
+        mine.body.addWidget(self.lbl_no_cals)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        syn = QPushButton("Sync now")
+        syn.clicked.connect(self._sync_now)
+        rm = QPushButton("Remove selected")
+        rm.setObjectName("Danger")
+        rm.clicked.connect(self._remove_cal)
+        clean = QPushButton("Remove duplicates")
+        clean.setObjectName("Ghost")
+        clean.setToolTip("Tasks you added twice on the same day are merged.")
+        clean.clicked.connect(self._clean_now)
+        row.addWidget(syn)
+        row.addWidget(rm)
+        row.addStretch(1)
+        row.addWidget(clean)
+        mine.body.addLayout(row)
+        v.addWidget(mine)
+
+        add = _section("Add a link or file",
+                       "Paste an iCal address (https:// or webcal://) or "
+                       "choose a saved .ics file.")
+        self.card_add = add
         self.ed_cal_name = QLineEdit()
         self.ed_cal_name.setPlaceholderText("Name, for example Work")
         self.cb_cal_type = QComboBox()
@@ -960,17 +1178,18 @@ class SettingsWindow(QDialog):
         btn_add.setMaximumWidth(190)
         btn_add.clicked.connect(self._add_cal)
         add.form.addRow("", btn_add)
-        add.form.addRow("", _heading("Apple iCloud: on iCloud.com open Calendar, "
-                                     "share a calendar, turn on Public Calendar, "
-                                     "copy the link and paste it above."))
+        add.form.addRow("", _heading("Shared iCloud calendar without signing in: on "
+                                     "iCloud.com open Calendar, share a calendar, "
+                                     "turn on Public Calendar and paste the link."))
         v.addWidget(add)
 
         sync = _section("Sync")
         self.spin_interval = QSpinBox()
         self.spin_interval.setRange(1, 720)
         self.spin_interval.setSuffix(" minutes")
+        self.spin_interval.setMaximumWidth(140)
         sync.form.addRow("Check for new events every", self.spin_interval)
-        self.cb_dedupe = QCheckBox("Remove duplicate events from many calendars")
+        self.cb_dedupe = Toggle("Remove duplicate events from many calendars")
         sync.form.addRow(self.cb_dedupe)
         v.addWidget(sync)
 
@@ -1089,6 +1308,9 @@ class SettingsWindow(QDialog):
             bits.append(f"{int(round(c['opacity'] * 100))}% glass")
         else:
             bits.append("no panel")
+        see = c.get("calendar_opacity", 1.0)
+        if see < 0.995:
+            bits.append(f"{int(round(see * 100))}% opacity")
         if c.get("auto_accent", True):
             bits.append("colours from your wallpaper")
         self.preview_caption.setText(" · ".join(bits).capitalize())
@@ -1113,6 +1335,11 @@ class SettingsWindow(QDialog):
             self.cb_dedupe.setChecked(bool(c.get("dedupe_sync", True)))
             self.cb_layout.setCurrentIndex(max(0, self.cb_layout.findData(c.get("layout", "corner"))))
             self.sl_opacity.setValue(int(round(float(c.get("opacity", 0.0)) * 100)))
+            try:
+                see = float(c.get("calendar_opacity", 1.0))
+            except (TypeError, ValueError):
+                see = 1.0
+            self.sl_see.setValue(max(20, min(100, int(round(see * 100)))))
             self.cb_edge_snap.setChecked(bool(c.get("edge_snap", True)))
             self.cb_fade_in.setChecked(bool(c.get("fade_in", True)))
             self.cb_desktop_only.setChecked(bool(c.get("desktop_only", True)))
@@ -1138,6 +1365,7 @@ class SettingsWindow(QDialog):
             self.cb_auto_text.setChecked(bool(c.get("auto_text", True)))
             self.cb_auto_accent.setChecked(bool(c.get("auto_accent", True)))
             self.sw_accent._set(c.get("accent", DEFAULT_ACCENT))
+            self._mark_chip()
             self.ed_palette.setText(", ".join(c.get("task_colors", [])))
             self._panel_state()
             self._reload_cals()
@@ -1173,30 +1401,69 @@ class SettingsWindow(QDialog):
         self.lst_cal.blockSignals(True)
         self.lst_cal.clear()
         for cal in self.calendars:
-            text = f"{cal.get('name', 'Calendar')}  -  {cal.get('value', '')}"
+            # Name and kind only: links can be secret, so the address is
+            # left to the tooltip.
+            kind = CAL_KINDS.get(cal.get("type"), "Calendar")
+            value = str(cal.get("value", ""))
+            if cal.get("type") == "ics" and value.startswith(GOOGLE_ICAL_PREFIX):
+                kind = "Google (link)"
+            elif cal.get("type") == "ics" and "icloud.com" in value:
+                kind = "iCloud (link)"
+            elif cal.get("type") == "ics" and not value.lower().startswith(
+                    ("http://", "https://", "webcal://")):
+                kind = "File"
+            text = f"{cal.get('name', 'Calendar')}    ·    {kind}"
             item = QListWidgetItem(text)
+            shown = value if len(value) <= 70 else value[:44] + "…" + value[-20:]
+            item.setToolTip(shown)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if cal.get("enabled", True)
                                else Qt.CheckState.Unchecked)
             item.setIcon(_swatch_icon(cal.get("color", ACCENT)))
             self.lst_cal.addItem(item)
         self.lst_cal.blockSignals(False)
+        empty = not self.calendars
+        self.lst_cal.setVisible(not empty)
+        self.lbl_no_cals.setVisible(empty)
         self._google_state()
         self._outlook_state()
+        self._apple_state()
+        self._side_status()
+
+    def _side_status(self):
+        on = [c for c in self.calendars if c.get("enabled", True)]
+        n = len(on)
+        if not self.calendars:
+            text = "No calendars connected"
+        else:
+            text = f"{n} calendar{'' if n == 1 else 's'} on the desktop"
+        if self.live is not None:
+            try:
+                status = (self.live.sync_status or "").strip()
+                if status:
+                    text += "\n" + status
+            except RuntimeError:
+                self.live = None
+        self.lbl_side_status.setText(text)
+
+    def _apple_state(self):
+        on = any(c.get("type") == "apple" for c in self.calendars)
+        self.tile_apple.pill.setVisible(on)
+        self.btn_apple.setText("Add Again..." if on else "Sign In...")
 
     def _outlook_state(self):
         try:
             from integrations import outlook
-            if outlook.is_signed_in():
-                self.btn_outlook.setText("Outlook Calendars...")
-                self.lbl_outlook.setText("Outlook / Microsoft 365 is connected. "
-                                         "Press the button to add calendars again "
-                                         "or to sign out.")
+            on = outlook.is_signed_in()
+            self.tile_outlook.pill.setVisible(on)
+            if on:
+                self.btn_outlook.setText("Manage...")
+                self.lbl_outlook.setText("Connected. Add calendars again or "
+                                         "sign out.")
             else:
-                self.btn_outlook.setText("Sign In With Outlook...")
-                self.lbl_outlook.setText("Outlook, Hotmail or Microsoft 365: sign "
-                                         "in once in the browser and every "
-                                         "calendar on the account syncs.")
+                self.btn_outlook.setText("Sign In...")
+                self.lbl_outlook.setText("Outlook, Hotmail or Microsoft 365. "
+                                         "Sign in once in the browser.")
         except Exception:
             self.lbl_outlook.setText("")
 
@@ -1297,25 +1564,30 @@ class SettingsWindow(QDialog):
         """Text next to the Google button. No network call here."""
         try:
             from integrations import google_auth as ga
+            signed_in = False
             if not ga.has_client():
-                self.btn_google.setText("Sign In With Google...")
-                self.lbl_google.setText("Google is not connected yet. The button "
-                                        "walks you through the setup.")
+                self.btn_google.setText("Sign In Instead")
+                self.lbl_google.setText("Advanced: sign in to Google instead of "
+                                        "pasting a link. The button walks you "
+                                        "through the setup.")
             elif os.path.exists(ga.TOKEN_PATH):
-                self.btn_google.setText("Google Calendars...")
-                self.lbl_google.setText("Google is connected on this computer. "
-                                        "Your calendars are already added. "
-                                        "Press the button for more calendars or "
-                                        "to sign out.")
+                signed_in = True
+                self.btn_google.setText("Signed In...")
+                self.lbl_google.setText("Google is signed in on this computer. "
+                                        "Press for more calendars or to sign out.")
             elif ga.uses_app_key():
-                self.btn_google.setText("Sign In With Google...")
+                self.btn_google.setText("Sign In Instead")
                 self.lbl_google.setText("Advanced: sign in instead of pasting a "
                                         "link. Google shows an \"unverified app\" "
                                         "warning; press Advanced, then continue.")
             else:
-                self.btn_google.setText("Finish Google Sign-In...")
+                self.btn_google.setText("Finish Sign-In...")
                 self.lbl_google.setText("The key file is saved. Sign in once to "
                                         "finish.")
+            self.btn_google.setToolTip(self.lbl_google.text())
+            linked = any(str(c.get("value", "")).startswith(GOOGLE_ICAL_PREFIX)
+                         or c.get("type") == "google" for c in self.calendars)
+            self.tile_google.pill.setVisible(signed_in or linked)
         except Exception:
             self.lbl_google.setText("")
 
@@ -1398,9 +1670,52 @@ class SettingsWindow(QDialog):
 
     def _type_changed(self, *args):
         is_google = self.cb_cal_type.currentData() == "google"
+        example = "~/Documents/file.ics" if MAC else "C:\\path\\file.ics"
         self.ed_cal_value.setPlaceholderText(
             "Calendar ID (usually primary)" if is_google
-            else "https://... .ics or C:\\path\\file.ics")
+            else "https://... .ics or " + example)
+
+    def _focus_add_form(self):
+        """Scroll down to the link-or-file card and put the cursor in it."""
+        area = self.stack.currentWidget()
+        if isinstance(area, QScrollArea):
+            area.ensureWidgetVisible(self.card_add, 0, 40)
+        self.cb_cal_type.setCurrentIndex(max(0, self.cb_cal_type.findData("ics")))
+        self.ed_cal_value.setFocus()
+
+    def _accent_preset(self, colour):
+        self.sw_accent._set(colour)
+        self.sw_accent.changed.emit(self.sw_accent.color)
+
+    def _mark_chip(self, *args):
+        colour = self.sw_accent.color.lower()
+        for chip in getattr(self, "accent_chips", []):
+            chip.set_selected(chip.color.lower() == colour)
+
+    def _whats_new(self):
+        try:
+            from ui.whats_new import notes_for
+            lines = notes_for(__version__)
+        except Exception:
+            lines = []
+        box = QMessageBox(self)
+        box.setWindowTitle("What's new")
+        box.setText(f"<b>Desktop Calendar {__version__}</b>")
+        if lines:
+            box.setInformativeText("<ul style='margin-left:-24px'>" + "".join(
+                f"<li style='margin-bottom:4px'>{line}</li>" for line in lines)
+                + "</ul>")
+        else:
+            box.setInformativeText("See the website for the full list of changes.")
+        site = box.addButton("Open the website", QMessageBox.ButtonRole.HelpRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is site:
+            self._open_website()
+
+    def _open_website(self):
+        from ui.overlay import open_link
+        open_link(WEBSITE_URL)
 
     def _choose_ics(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose an .ics file", "",
@@ -1491,6 +1806,7 @@ class SettingsWindow(QDialog):
         c["dedupe_sync"] = self.cb_dedupe.isChecked()
         c["layout"] = self.cb_layout.currentData() or "corner"
         c["opacity"] = self.sl_opacity.value() / 100.0
+        c["calendar_opacity"] = self.sl_see.value() / 100.0
         c["edge_snap"] = self.cb_edge_snap.isChecked()
         c["fade_in"] = self.cb_fade_in.isChecked()
         c["desktop_only"] = self.cb_desktop_only.isChecked()

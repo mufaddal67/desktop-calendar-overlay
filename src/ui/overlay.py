@@ -822,7 +822,7 @@ class Overlay(QWidget):
                 QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "corner":
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-            self.setWindowOpacity(1.0)
+            self.setWindowOpacity(self._full_opacity())
             self.showNormal()
             self._detach_desktop()
             self.resize(*(900, 560) if self.cfg.get("view", "month") == "week"
@@ -947,6 +947,8 @@ class Overlay(QWidget):
                 self.layout_callback(self.layout_mode)
             except Exception:
                 pass
+        if self.layout_mode != "tray":
+            self.apply_opacity()
         QTimer.singleShot(250, self._sample_ink)
         for _ms in (900, 2500):
             QTimer.singleShot(_ms, self._ensure_visible)
@@ -974,17 +976,39 @@ class Overlay(QWidget):
             if not self.isVisible():
                 self.show()
             if self._anim is None or self._anim.state() != self._anim.State.Running:
-                self.setWindowOpacity(1.0)
+                self.setWindowOpacity(self._full_opacity())
             self._clamp_to_screen()
         else:
             if not self.isVisible():
                 self.show()
             if self.geometry() != self._wall_rect():
                 self.setGeometry(self._wall_rect())
-            if self.windowOpacity() < 0.3:
-                self.setWindowOpacity(1.0 if self.edit_mode else 0.6)
+            if self.windowOpacity() < 0.05:
+                self.apply_opacity()
         self._drop_to_bottom()
         self.update()
+
+    def _full_opacity(self):
+        """How see-through the whole calendar is (Settings > Appearance)."""
+        try:
+            value = float(self.cfg.get("calendar_opacity", 1.0))
+        except (TypeError, ValueError):
+            value = 1.0
+        return max(0.2, min(1.0, value))
+
+    def apply_opacity(self):
+        """Use the opacity setting now. Full wallpaper in view-only mode is a
+        little more see-through, so the desktop icons show."""
+        if self.preview:
+            return
+        if self._anim is not None and self._anim.state() == self._anim.State.Running:
+            self._anim.setEndValue(self._full_opacity())
+            return
+        full = self._full_opacity()
+        if self.layout_mode == "fullwall" and not self.edit_mode:
+            self.setWindowOpacity(0.6 * full)
+        else:
+            self.setWindowOpacity(full)
 
     def set_edit_mode(self, on):
         self.edit_mode = bool(on)
@@ -995,7 +1019,7 @@ class Overlay(QWidget):
                 self._detach_desktop()
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                                   False)
-                self.setWindowOpacity(1.0)
+                self.setWindowOpacity(self._full_opacity())
                 # It stays behind other apps: edits happen only where the
                 # calendar itself can be seen and clicked.
                 self._drop_to_bottom()
@@ -1005,14 +1029,14 @@ class Overlay(QWidget):
                 # the calendar goes back on the wallpaper layer, under the icons.
                 self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                                   True)
-                self.setWindowOpacity(0.6)
+                self.setWindowOpacity(0.6 * self._full_opacity())
                 if self.cfg.get("keep_icons_on_top"):
                     self._settle_layer()
         else:
             # Corner and tray modes always take clicks.
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                               False)
-            self.setWindowOpacity(1.0)
+            self.setWindowOpacity(self._full_opacity())
         self._mac_level()
         if self.edit_mode_callback is not None:
             try:
@@ -1033,7 +1057,7 @@ class Overlay(QWidget):
             anim = QPropertyAnimation(self, b"windowOpacity", self)
             anim.setDuration(220)
             anim.setStartValue(0.0)
-            anim.setEndValue(1.0)
+            anim.setEndValue(self._full_opacity())
             anim.setEasingCurve(QEasingCurve.Type.OutCubic)
             anim.start()
             self._anim = anim
@@ -1995,6 +2019,8 @@ class Overlay(QWidget):
         self._clock_offset = self._clock_offset_for(
             self.layout_mode, self.cfg.get("view", "month"))
         self._tasks = None
+        if self.layout_mode != "tray" or self.isVisible():
+            self.apply_opacity()
         QTimer.singleShot(0, self._sample_ink)
         self.update()
 

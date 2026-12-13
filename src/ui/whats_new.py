@@ -1,6 +1,19 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.1": [
+        "New opacity slider (Settings > Appearance, or the tray menu): make "
+        "the whole calendar more see-through so your wallpaper shows.",
+        "A fresher Settings window: switches instead of tick boxes, icons in "
+        "the sidebar, and each section in its own card.",
+        "Calendars page: Google, iCloud, Outlook and other calendars each get "
+        "a tile with a Connected badge, and the list shows names, not secret "
+        "links.",
+        "Quick accent colours next to the colour picker.",
+        "Ctrl+S (Cmd+S on a Mac) saves Settings.",
+        "macOS: the built-in dynamic wallpapers are read properly, so the "
+        "calendar's colours match them.",
+    ],
     "1.6.0": [
         "Sign in with Outlook, Hotmail or Microsoft 365 in Settings > "
         "Calendars: no setup needed any more.",
@@ -135,3 +148,24 @@ NOTES = {
 def notes_for(version):
     """The lines that belong to this version, or an empty list."""
     return NOTES.get(str(version).strip(), [])
+
+
+def _key(version):
+    out = []
+    for part in str(version).strip().lstrip("vV").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(int(digits) if digits else 0)
+    return tuple(out)
+
+
+def notes_since(last, current):
+    """Every note newer than `last`, up to `current`, newest first.
+
+    Someone who skips a release still hears about what it brought.
+    """
+    lo, hi = _key(last), _key(current)
+    lines = []
+    for version in sorted(NOTES, key=_key, reverse=True):
+        if lo < _key(version) <= hi:
+            lines.extend(NOTES[version])
+    return lines or notes_for(current)

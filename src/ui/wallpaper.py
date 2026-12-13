@@ -134,9 +134,50 @@ def wallpaper_image():
     if not path or not os.path.exists(path):
         return None, ""
     img = QImage(path)
-    if img.isNull():
+    if img.isNull() and sys.platform == "darwin":
+        img = _mac_image(path)
+    if img is None or img.isNull():
         return None, ""
     return img.convertToFormat(QImage.Format.Format_RGB32), style
+
+
+_MAC_CACHE = {}
+
+
+def _mac_image(path):
+    """macOS: read a wallpaper Qt cannot open (HEIC dynamic wallpapers).
+
+    The built-in macOS wallpapers are .heic files, which many Qt builds
+    cannot read. AppKit can: it is turned into PNG bytes for Qt. Returns a
+    QImage, null when it does not work.
+    """
+    try:
+        key = (path, os.path.getmtime(path))
+    except OSError:
+        key = (path, 0)
+    if key in _MAC_CACHE:
+        return _MAC_CACHE[key]
+    _MAC_CACHE.clear()
+    _MAC_CACHE[key] = img = _mac_image_read(path)
+    return img
+
+
+def _mac_image_read(path):
+    try:
+        from AppKit import NSBitmapImageRep, NSImage
+        ns = NSImage.alloc().initWithContentsOfFile_(path)
+        if ns is None:
+            return QImage()
+        tiff = ns.TIFFRepresentation()
+        rep = NSBitmapImageRep.imageRepWithData_(tiff) if tiff is not None else None
+        if rep is None:
+            return QImage()
+        png = rep.representationUsingType_properties_(4, None)  # PNG
+        if png is None:
+            return QImage()
+        return QImage.fromData(bytes(png))
+    except Exception:
+        return QImage()
 
 
 def solid_background():

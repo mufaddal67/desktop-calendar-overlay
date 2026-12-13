@@ -11,7 +11,7 @@ from ui.overlay import Overlay
 from ui.settings import SettingsWindow
 from ui.tray import TrayController
 from ui.update_checker import UpdateCheckThread, open_release_page
-from ui.whats_new import notes_for
+from ui.whats_new import notes_for, notes_since
 from ui.register_app import ensure_registered
 from config import load as load_config, save as save_config
 from version import __version__
@@ -130,7 +130,9 @@ def main():
     load_bundled_fonts()
     try:
         import os as _os, sys as _sys
-        _base = getattr(_sys, "_MEIPASS", _os.path.dirname(_os.path.abspath(__file__)))
+        # Built app: next to the bundle. From source: the repo's assets.
+        _base = getattr(_sys, "_MEIPASS",
+                        _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
         _icon = _os.path.join(_base, "assets", "icon.png")
         if _os.path.exists(_icon):
             from PyQt6.QtGui import QIcon
@@ -266,7 +268,7 @@ def main():
         # later save from the tray does not bring the old version back.
         current = ov.cfg
         last = current.get("last_run_version") or ""
-        lines = notes_for(__version__)
+        lines = notes_since(last, __version__) if last else notes_for(__version__)
         if last and last != __version__ and lines:
             text = ("Desktop Calendar updated from {} to {}.\n\n".format(last, __version__)
                     + "\n".join("- " + line for line in lines))

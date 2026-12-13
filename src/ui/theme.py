@@ -63,6 +63,7 @@ QWidget {
 QDialog, QMessageBox, QProgressDialog, QInputDialog { background: @bg; }
 
 QLabel#AppTitle { font-family: @title; font-size: 15px; font-weight: 400; color: @ink; letter-spacing: 0.6px; }
+QLabel#BrandTitle { font-family: @title; font-size: 13px; color: @ink; letter-spacing: 0.3px; }
 QLabel#AppSubtitle { color: @muted; font-size: 12px; }
 QLabel#PageTitle { font-family: @title; font-size: 20px; font-weight: 400; color: @ink; letter-spacing: 0.8px; }
 QLabel#Hint { color: @muted; font-size: 12px; }
@@ -82,7 +83,7 @@ QListWidget#NavSidebar {
 }
 QListWidget#NavSidebar::item {
     color: @muted; font-size: 13px;
-    padding: 9px 12px; margin: 1px 0;
+    padding: 9px 10px; margin: 1px 0;
     border: none; border-radius: 8px;
 }
 QListWidget#NavSidebar::item:hover { background: @surface2; color: @ink; }
@@ -134,16 +135,18 @@ QPushButton#Ghost { background: transparent; border: none; color: @muted; }
 QPushButton#Ghost:hover { color: @ink; background: @surface2; }
 
 /* ---------- inputs ---------- */
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit {
     background: @field; border: 1px solid @line; border-radius: 8px;
     padding: 6px 10px; color: @ink2; min-height: 18px;
     selection-background-color: @accent; selection-color: @onAccent;
 }
 QLineEdit:hover, QComboBox:hover, QSpinBox:hover,
-QDoubleSpinBox:hover, QDateEdit:hover { border-color: @lineStrong; }
+QDoubleSpinBox:hover, QDateEdit:hover, QTimeEdit:hover { border-color: @lineStrong; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
-QDoubleSpinBox:focus, QDateEdit:focus { border: 1px solid @accent; }
-QComboBox::drop-down { border: none; width: 22px; }
+QDoubleSpinBox:focus, QDateEdit:focus, QTimeEdit:focus { border: 1px solid @accent; }
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+QDoubleSpinBox:disabled, QTimeEdit:disabled { color: @muted2; background: @surface2; }
+QComboBox::drop-down, QDateEdit::drop-down { border: none; width: 22px; }
 QComboBox QAbstractItemView {
     background: @surface; border: 1px solid @line; border-radius: 8px;
     selection-background-color: @accentSoft; selection-color: @ink;
@@ -151,7 +154,8 @@ QComboBox QAbstractItemView {
 }
 QSpinBox::up-button, QSpinBox::down-button,
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button,
-QDateEdit::up-button, QDateEdit::down-button {
+QDateEdit::up-button, QDateEdit::down-button,
+QTimeEdit::up-button, QTimeEdit::down-button {
     width: 16px; border: none; background: transparent;
 }
 
@@ -210,6 +214,33 @@ QCalendarWidget QToolButton { color: @ink2; background: transparent; }
 QCalendarWidget QToolButton:hover { background: @surface2; border-radius: 6px; }
 
 QFrame#Hairline { background: @line; max-height: 1px; border: none; }
+
+/* ---------- settings: cards, tiles, pills ---------- */
+QLabel#CardTitle { color: @ink; font-size: 14px; font-weight: 600; }
+QLabel#CardHint { color: @muted; font-size: 12px; }
+QLabel#RowLabel { color: @ink2; }
+QFrame#Card QLabel { background: transparent; }
+QFrame#SidebarFoot { background: transparent; border-top: 1px solid @line; }
+QLabel#SideMeta { color: @muted; font-size: 11px; }
+QLabel#StatusDot { color: @accent; font-size: 12px; font-weight: 600; }
+QFrame#Tile {
+    background: @surface; border: 1px solid @line; border-radius: 12px;
+}
+QFrame#Tile:hover { border-color: @lineStrong; }
+QFrame#Tile QLabel { background: transparent; }
+QLabel#TileTitle { color: @ink; font-size: 13px; font-weight: 600; }
+QLabel#TileText { color: @muted; font-size: 12px; }
+QLabel#Pill {
+    background: @accentSoft; color: @ink; border-radius: 9px;
+    padding: 2px 8px; font-size: 11px; font-weight: 600;
+}
+QLabel#Empty { color: @muted; font-size: 12px; padding: 18px; }
+QPushButton#Small { padding: 5px 11px; font-size: 12px; }
+QPushButton#Link {
+    background: transparent; border: none; color: @muted;
+    padding: 2px 0; font-size: 11px; text-align: left;
+}
+QPushButton#Link:hover { color: @accent; }
 """
 
 
@@ -267,10 +298,12 @@ def _glyph_qss(ink, on_accent):
     if "down" in g:
         rules.append("QComboBox::down-arrow, QDateEdit::down-arrow { image: url(%s); "
                      "width: 12px; height: 12px; }" % g["down"])
-        rules.append("QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(%s); "
+        rules.append("QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, "
+                     "QTimeEdit::down-arrow { image: url(%s); "
                      "width: 10px; height: 10px; }" % g["down"])
     if "up" in g:
-        rules.append("QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(%s); "
+        rules.append("QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, "
+                     "QTimeEdit::up-arrow { image: url(%s); "
                      "width: 10px; height: 10px; }" % g["up"])
     if "right" in g:
         rules.append("QMenu::right-arrow { image: url(%s); width: 12px; height: 12px; }"
@@ -286,6 +319,15 @@ def _rgba(color, alpha):
 
 def palette(dark=False):
     return DARK if dark else LIGHT
+
+
+# The colours of the last stylesheet made, for widgets that paint themselves
+# (ui.widgets): switches, chips and icons follow light/dark and the accent.
+_CURRENT = dict(LIGHT, accent=DEFAULT_ACCENT, dark=False)
+
+
+def current():
+    return _CURRENT
 
 
 def settings_qss(accent=DEFAULT_ACCENT, dark=False):
@@ -305,6 +347,9 @@ def settings_qss(accent=DEFAULT_ACCENT, dark=False):
         "sans": SANS,
         "mono": MONO,
     })
+    _CURRENT.clear()
+    _CURRENT.update(pal)
+    _CURRENT.update({"accent": a, "dark": bool(dark)})
     out = _QSS
     # Longest names first, so "@surface2" is not eaten by "@surface".
     for key in sorted(values, key=len, reverse=True):
