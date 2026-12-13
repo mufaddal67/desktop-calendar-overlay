@@ -2,6 +2,8 @@
 
 NOTES = {
     "1.6.1": [
+        "Fixed: the app could close straight away on start without showing "
+        "anything.",
         "New opacity slider (Settings > Appearance, or the tray menu): make "
         "the whole calendar more see-through so your wallpaper shows.",
         "A fresher Settings window: switches instead of tick boxes, icons in "

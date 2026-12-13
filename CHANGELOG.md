@@ -5,6 +5,10 @@ section that matches the tag into the release page on GitHub.
 
 ## 1.6.1
 
+- Fixed: the app closed straight away on start, with nothing on screen,
+  when built with PyQt6 6.12 or newer (as 1.6.0 was). The calendar's Windows
+  message hook handed Qt back an empty value, which crashed it the moment the
+  window appeared. Affects Windows and macOS builds alike.
 - New opacity slider for the whole calendar, from solid down to 20%, at the
   top of Settings > Appearance with the live preview following it, and a
   "Calendar opacity" menu in the tray (menu bar on macOS) with quick steps.

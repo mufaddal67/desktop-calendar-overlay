@@ -2183,7 +2183,11 @@ class Overlay(QWidget):
                 _pin_bottom(int(message))
             except Exception:
                 pass
-        return super().nativeEvent(event_type, message)
+        # Let Qt handle the message as usual. Never hand back
+        # super().nativeEvent(): newer PyQt6 builds (6.12+) return
+        # (False, None) from it, and passing that None back to Qt crashes the
+        # app with an access violation the moment the window is shown.
+        return False, 0
 
     def changeEvent(self, event):
         super().changeEvent(event)
