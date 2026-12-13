@@ -3,12 +3,28 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
-## 1.6.1
+## 1.6.2
 
 - Fixed: the app closed straight away on start, with nothing on screen,
-  when built with PyQt6 6.12 or newer (as 1.6.0 was). The calendar's Windows
+  when built with PyQt6 6.12 or newer (as 1.6.0 and 1.6.1 were). The calendar's Windows
   message hook handed Qt back an empty value, which crashed it the moment the
   window appeared. Affects Windows and macOS builds alike.
+- Meetings you declined (Google and Outlook) are hidden.
+- After sleep or a clock jump the calendar re-syncs once Wi-Fi is back,
+  redraws and goes back onto the desktop. At midnight the month and week
+  views move to the new day, and time zone changes apply without a restart.
+- One sync at a time; network failures retry after 1, 3 and 10 minutes.
+  Being offline no longer looks like being signed out, and an expired or
+  revoked Google or Outlook sign-in shows "Sign in" again.
+- Google: times follow the computer's time zone, and multi-day all-day
+  events show on every day.
+- Settings are saved safely (a broken file falls back to the backup) and
+  settings, task and token files are private on macOS.
+- Windows 11 24H2 and newer: "Keep icons on top" uses the new desktop layout.
+- The Google sign-in key is no longer in the public source code.
+
+## 1.6.1
+
 - New opacity slider for the whole calendar, from solid down to 20%, at the
   top of Settings > Appearance with the live preview following it, and a
   "Calendar opacity" menu in the tray (menu bar on macOS) with quick steps.

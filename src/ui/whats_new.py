@@ -1,9 +1,16 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
-    "1.6.1": [
+    "1.6.2": [
         "Fixed: the app could close straight away on start without showing "
         "anything.",
+        "Meetings you declined in Google or Outlook are hidden.",
+        "After sleep, at midnight or when you change time zone, the calendar "
+        "catches up on its own.",
+        "Steadier syncing: being offline no longer looks like being signed "
+        "out, and failed syncs retry by themselves.",
+    ],
+    "1.6.1": [
         "New opacity slider (Settings > Appearance, or the tray menu): make "
         "the whole calendar more see-through so your wallpaper shows.",
         "A fresher Settings window: switches instead of tick boxes, icons in "
