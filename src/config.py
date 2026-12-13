@@ -18,6 +18,7 @@ DEFAULTS = {
     "font_scale": 1.0,
     "clock_draggable": True,
     "title_draggable": True,      # month title can be dragged in edit mode
+    "bold_days": True,            # day names and numbers bold and solid
     "small_text_boost": 1.2,      # day names, numbers and events a bit larger
     "clock_pos": None,           # [x, y] or None
     "window_pos": None,          # [x, y] for corner layout

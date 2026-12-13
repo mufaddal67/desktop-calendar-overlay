@@ -937,6 +937,8 @@ class SettingsWindow(QDialog):
             "better on small or high-resolution monitors.")
         self.cb_small_text.setMaximumWidth(140)
         text.form.addRow("Small text", self.cb_small_text)
+        self.cb_bold_days = Toggle("Bold day names and numbers")
+        text.form.addRow(self.cb_bold_days)
         v.addWidget(text)
 
         win = _section("This window")
@@ -1414,6 +1416,7 @@ class SettingsWindow(QDialog):
             i = min(range(self.cb_small_text.count()),
                     key=lambda k: abs(self.cb_small_text.itemData(k) - boost))
             self.cb_small_text.setCurrentIndex(i)
+            self.cb_bold_days.setChecked(bool(c.get("bold_days", True)))
             self.cb_screen.setCurrentIndex(min(int(c.get("screen_index", 0)),
                                                max(0, self.cb_screen.count() - 1)))
             self.cb_panel.setChecked(bool(c.get("gradient_enabled", True)))
@@ -1914,6 +1917,7 @@ class SettingsWindow(QDialog):
         c["dark_mode"] = self.cb_dark_mode.isChecked()
         c["font_family"] = self.cb_font.currentData() or "Limelight"
         c["font_scale"] = float(self.spin_scale.value())
+        c["bold_days"] = self.cb_bold_days.isChecked()
         c["small_text_boost"] = float(self.cb_small_text.currentData() or 1.2)
         c["screen_index"] = max(0, self.cb_screen.currentIndex())
         c["gradient_enabled"] = self.cb_panel.isChecked()

@@ -5,6 +5,8 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- Bold day names and numbers: thicker and fully solid, so they stand out
+  instead of looking see-through. Settings > Appearance > Text has a switch.
 - Larger text: the month title is a few points bigger, and day names, day
   numbers, events and the sync line are about 20% larger, so they read on
   smaller monitors. Settings > Appearance > Text > Small text sets it

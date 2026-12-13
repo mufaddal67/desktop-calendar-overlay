@@ -141,6 +141,24 @@ def _body(cfg, size, weight=QFont.Weight.Normal, spacing=0.0):
     return f
 
 
+def _bold_days(cfg):
+    return bool(cfg.get("bold_days", True))
+
+
+def _draw_text_bold(p, pt, text, color, font, width=0.75):
+    """Text thickened by a thin outline in its own colour. A real bold
+    weight smudges a display font like Limelight; this stays crisp."""
+    path = QPainterPath()
+    path.addText(pt, font, text)
+    pen = QPen(color, width)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.save()
+    p.setPen(pen)
+    p.setBrush(color)
+    p.drawPath(path)
+    p.restore()
+
+
 def _alpha(color, a):
     """QColor from a colour (hex or QColor) with an alpha 0..1."""
     c = QColor(color)
@@ -1893,11 +1911,21 @@ class Overlay(QWidget):
             wd = (first + i) % 7
             dn = names[wd]
             cell = QRectF(x0 + i * cw, y, cw, 16)
+            bold = _bold_days(cfg)
             if i == today_col:
-                p.setPen(accent)
+                ink = QColor(accent)
             else:
-                p.setPen(_ink(cfg, 110 if wd >= 5 else 150))
-            p.drawText(cell, Qt.AlignmentFlag.AlignCenter, dn)
+                ink = _ink(cfg, (190 if wd >= 5 else 235) if bold
+                           else (110 if wd >= 5 else 150))
+            if bold:
+                font = p.font()
+                fm = QFontMetricsF(font)
+                at = QPointF(cell.center().x() - fm.horizontalAdvance(dn) / 2,
+                             cell.y() + (cell.height() + fm.ascent() - fm.descent()) / 2)
+                _draw_text_bold(p, at, dn, ink, font, 0.55)
+            else:
+                p.setPen(ink)
+                p.drawText(cell, Qt.AlignmentFlag.AlignCenter, dn)
 
     def _draw_task_pill(self, p, rect, t, accent, dark, font, fm, label):
         color = QColor(t.get("color") or accent)
@@ -1985,13 +2013,19 @@ class Overlay(QWidget):
                     p.setPen(_readable_ink(accent))
                     p.drawText(badge, Qt.AlignmentFlag.AlignCenter, label)
                 else:
+                    bold = _bold_days(cfg)
                     if not in_month:
-                        p.setPen(_ink(cfg, 55))
+                        ink = _ink(cfg, 70 if bold else 55)
                     elif d.weekday() >= 5:
-                        p.setPen(_ink(cfg, 165))
+                        ink = _ink(cfg, 215 if bold else 165)
                     else:
-                        p.setPen(_ink(cfg, 235))
-                    p.drawText(QPointF(nx, ny + fm_n.ascent() + 1), str(d.day))
+                        ink = _ink(cfg, 255 if bold else 235)
+                    at = QPointF(nx, ny + fm_n.ascent() + 1)
+                    if bold and in_month:
+                        _draw_text_bold(p, at, str(d.day), ink, num_font)
+                    else:
+                        p.setPen(ink)
+                        p.drawText(at, str(d.day))
                 if not in_month:
                     continue
 
