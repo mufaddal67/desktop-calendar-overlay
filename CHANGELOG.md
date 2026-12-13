@@ -5,6 +5,15 @@ section that matches the tag into the release page on GitHub.
 
 ## Unreleased
 
+- View-only really lets clicks through now: with edit mode off, clicks go
+  to the desktop and the apps behind the calendar, in Full wallpaper and
+  Corner layouts. Since 1.6.4 the calendar is a normal window on Windows 10,
+  and Qt's click-through flag never reached the system, so it caught
+  clicks. The calendar's own buttons (Join, Sync now, Today and the month
+  arrows) still take clicks when the cursor is on them. The corner widget is
+  also a little see-through in view-only, like the full wallpaper. macOS too.
+- New Sync now button next to the sync status, bottom left.
+- A Google sign-in keeps syncing even in a build without the app's key.
 - Bold text by default: when the text follows the wallpaper, it is now a
   strong yellow on dark wallpapers and a deep burgundy on light ones, instead
   of white or black that can vanish into the picture. If the accent is

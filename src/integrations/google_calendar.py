@@ -20,7 +20,10 @@ GOOGLE_COLORS = {
 
 def is_available():
     """True when this computer is signed in to Google."""
-    return google_auth.has_client() and google_auth.is_signed_in()
+    # A saved sign-in carries its own client id, so it keeps working even in
+    # a build without the app's key (a local test build). The key is only
+    # needed to sign in anew.
+    return google_auth.is_signed_in()
 
 
 def list_calendars():

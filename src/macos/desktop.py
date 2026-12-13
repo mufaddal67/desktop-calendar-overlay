@@ -65,3 +65,17 @@ def set_level(qwidget, on_desktop):
     except Exception as e:
         print("mac desktop level failed:", e)
         return False
+
+
+def set_click_through(qwidget, on):
+    """Let clicks pass through the window to whatever is behind it."""
+    if sys.platform != "darwin":
+        return False
+    win = _ns_window(qwidget)
+    if win is None:
+        return False
+    try:
+        win.setIgnoresMouseEvents_(bool(on))
+        return True
+    except Exception:
+        return False

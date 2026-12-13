@@ -730,6 +730,11 @@ class Overlay(QWidget):
         # Hover pop: each day grows a little under the cursor and settles
         # back when it leaves. _pop holds each day's amount (0 to 1).
         self._pop = {}
+        # View-only: clicks pass through to the desktop and apps behind,
+        # except over the calendar's own buttons (Join, Sync now, arrows).
+        self._click_through = False
+        self._through_now = False
+        self._sync_rect = None
         self._pop_timer = QTimer(self)
         self._pop_timer.setInterval(16)
         self._pop_timer.timeout.connect(self._step_pop)
@@ -904,7 +909,7 @@ class Overlay(QWidget):
         if mode != "fullwall":
             self._detach_desktop()
         if mode == "fullwall":
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._update_input()
             # The work area, not true full screen: a full-screen window
             # covers the taskbar (and on macOS opens a new Space).
             self.showNormal()
@@ -913,7 +918,7 @@ class Overlay(QWidget):
             for _ms in (60, 200, 600, 1200):
                 QTimer.singleShot(_ms, self._drop_to_bottom)
         elif mode == "corner":
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._update_input()
             self.setWindowOpacity(self._full_opacity())
             self.showNormal()
             self._detach_desktop()
@@ -1025,7 +1030,7 @@ class Overlay(QWidget):
         self._window_offset = self.cfg.get("window_pos")
         self._sync_timer.start(max(1, int(self.cfg.get("sync_interval_minutes", 15))) * 60 * 1000)
         if self.layout_mode in ("fullwall", "corner"):
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._update_input()
             self._apply_layout()
         elif self.layout_mode == "tray":
             self._detach_desktop()
@@ -1094,13 +1099,75 @@ class Overlay(QWidget):
         if self.preview:
             return
         if self._anim is not None and self._anim.state() == self._anim.State.Running:
-            self._anim.setEndValue(self._full_opacity())
+            self._anim.setEndValue(self._target_opacity())
             return
+        self.setWindowOpacity(self._target_opacity())
+
+    def _target_opacity(self):
+        """View-only is a little more see-through, so what is behind shows."""
         full = self._full_opacity()
-        if self.layout_mode == "fullwall" and not self.edit_mode:
-            self.setWindowOpacity(0.6 * full)
-        else:
-            self.setWindowOpacity(full)
+        if self._wants_click_through():
+            return 0.6 * full
+        return full
+
+    def _wants_click_through(self):
+        return (self.layout_mode in ("corner", "fullwall") and not self.edit_mode
+                and not self.preview and not getattr(self, "_peeking", False))
+
+    def _set_input(self, through):
+        """Let clicks pass to what is behind (True) or reach us (False).
+
+        Qt's WA_TransparentForMouseEvents alone does not change the native
+        window, so the system style is set too: WS_EX_TRANSPARENT on Windows,
+        ignoresMouseEvents on macOS.
+        """
+        through = bool(through)
+        self._through_now = through
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, through)
+        if self.preview:
+            return
+        if sys.platform == "win32":
+            self._win_through(through)
+        elif sys.platform == "darwin":
+            try:
+                from macos.desktop import set_click_through
+                set_click_through(self, through)
+            except Exception:
+                pass
+
+    def _win_through(self, through):
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            user32.GetWindowLongW.restype = ctypes.c_long
+            h = int(self.winId())
+            ex = user32.GetWindowLongW(h, -20)            # GWL_EXSTYLE
+            if not ex & 0x80000:
+                # WS_EX_TRANSPARENT only passes clicks on a layered window,
+                # and making one layered here would hide it: leave it alone.
+                return
+            new = (ex | 0x20) if through else (ex & ~0x20)
+            if new != ex:
+                user32.SetWindowLongW(h, -20, new)
+        except Exception:
+            pass
+
+    def _update_input(self):
+        """Apply edit mode / view-only to how the calendar takes clicks."""
+        self._click_through = self._wants_click_through()
+        self._set_input(self._click_through and not self._cursor_on_button())
+
+    def _cursor_on_button(self):
+        """True when the cursor is over one of the calendar's buttons and
+        nothing else (another app) covers that spot."""
+        try:
+            from PyQt6.QtGui import QCursor
+            pos = self.mapFromGlobal(QCursor.pos())
+            if not self.rect().contains(pos) or self._button_at(pos) is None:
+                return False
+            return self._cursor_on_desktop()
+        except Exception:
+            return False
 
     def set_edit_mode(self, on):
         self.edit_mode = bool(on)
@@ -1109,8 +1176,7 @@ class Overlay(QWidget):
                 # Editable: take the calendar off the wallpaper layer so it sits
                 # above the desktop icons and takes clicks on its days.
                 self._detach_desktop()
-                self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
-                                  False)
+                self._update_input()
                 self.setWindowOpacity(self._full_opacity())
                 # It stays behind other apps: edits happen only where the
                 # calendar itself can be seen and clicked.
@@ -1119,16 +1185,17 @@ class Overlay(QWidget):
                 # View only: let clicks reach the desktop icons behind it, and
                 # make it a little more see-through so they show. In icon mode
                 # the calendar goes back on the wallpaper layer, under the icons.
-                self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
-                                  True)
-                self.setWindowOpacity(0.6 * self._full_opacity())
+                self._update_input()
+                self.setWindowOpacity(self._target_opacity())
                 if self.cfg.get("keep_icons_on_top"):
                     self._settle_layer()
         else:
-            # Corner and tray modes always take clicks.
-            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
-                              False)
-            self.setWindowOpacity(self._full_opacity())
+            # Corner: like the full wall, clicks pass through in view-only.
+            # Tray pop-up: always takes clicks.
+            self._update_input()
+            if not (self._anim is not None
+                    and self._anim.state() == self._anim.State.Running):
+                self.setWindowOpacity(self._target_opacity())
         self._mac_level()
         if self.edit_mode_callback is not None:
             try:
@@ -1149,7 +1216,7 @@ class Overlay(QWidget):
             anim = QPropertyAnimation(self, b"windowOpacity", self)
             anim.setDuration(220)
             anim.setStartValue(0.0)
-            anim.setEndValue(self._full_opacity())
+            anim.setEndValue(self._target_opacity())
             anim.setEasingCurve(QEasingCurve.Type.OutCubic)
             anim.start()
             self._anim = anim
@@ -1171,6 +1238,7 @@ class Overlay(QWidget):
         """
         self._peeking = True
         self._peek_started = time.time()
+        self._update_input()
         self._detach_desktop()
         self._unminimize(drop=False)
         self.show()
@@ -1892,6 +1960,7 @@ class Overlay(QWidget):
             p.drawEllipse(QPointF(pad + 3, y - fm.ascent() / 2 + 1), 2.6, 2.6)
             p.setPen(_ink(cfg, 140))
             p.drawText(QPointF(pad + 11, y), self.sync_status)
+        self._draw_sync_button(p, pad, y, fm)
         self._next_rect = None
         if self.edit_mode and self._full():
             text = "EDIT MODE"
@@ -1899,6 +1968,39 @@ class Overlay(QWidget):
             p.drawText(QPointF(self.width() - pad - fm.horizontalAdvance(text), y), text)
         elif cfg.get("show_next_up", True):
             self._draw_next_up(p, pad, y)
+
+    def _draw_sync_button(self, p, pad, y, fm):
+        """A small "Sync now" pill after the sync state, bottom left."""
+        self._sync_rect = None
+        if self.preview:
+            return
+        cfg = self.cfg
+        busy = (self.sync_status or "").lower().startswith("syncing") or \
+            getattr(self, "_sync_running", False)
+        label = "Syncing" if busy else "Sync now"
+        x0 = pad
+        if self.sync_status:
+            x0 = pad + 11 + fm.horizontalAdvance(self.sync_status) + 10
+        h = fm.height() + 6
+        r = QRectF(x0, y - fm.ascent() - 3, fm.horizontalAdvance(label) + 24, h)
+        hover = self._hover_button == "sync"
+        p.setPen(QPen(_ink(cfg, 120 if hover else 60), 1))
+        p.setBrush(_ink(cfg, 34) if hover else Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, h / 2, h / 2)
+        # Circular arrow.
+        c = QPointF(r.left() + 10, r.center().y())
+        rad = 3.4
+        pen = QPen(_ink(cfg, 220 if hover else 170), 1.3)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(c.x() - rad, c.y() - rad, rad * 2, rad * 2), 60 * 16, 270 * 16)
+        tip = QPointF(c.x() + rad * 0.5, c.y() - rad * 0.87)
+        p.drawLine(tip, QPointF(tip.x() + 2.4, tip.y() - 0.6))
+        p.drawLine(tip, QPointF(tip.x() + 0.6, tip.y() + 2.4))
+        p.setPen(_ink(cfg, 220 if hover else 160))
+        p.drawText(QPointF(r.left() + 17, y), label)
+        self._sync_rect = r
 
     def timed_on(self, d):
         """[(start, end, task)] for the timed, not-done tasks of a day, sorted.
@@ -2141,6 +2243,9 @@ class Overlay(QWidget):
     def _button_at(self, pos):
         today_r, left, right = self._nav_rects()
         pt = QPointF(pos)
+        sr = getattr(self, "_sync_rect", None)
+        if sr is not None and sr.adjusted(-3, -3, 3, 3).contains(pt):
+            return "sync"
         nr = getattr(self, "_next_rect", None)
         if nr and nr[0].adjusted(-4, -4, 4, 4).contains(pt):
             return "join"
@@ -2170,6 +2275,10 @@ class Overlay(QWidget):
             return
         if button == "right":
             self._next_month()
+            self.update()
+            return
+        if button == "sync":
+            self._sync_all()
             self.update()
             return
         if button == "today":
@@ -2239,13 +2348,25 @@ class Overlay(QWidget):
         """View-only full wall: find the hovered day from the cursor itself."""
         if not self.isVisible() or self.preview:
             return
-        if not self.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+        if not self._click_through:
             return  # mouse moves arrive normally
         from PyQt6.QtGui import QCursor
         gpos = QCursor.pos()
         if gpos == self._cursor_last:
+            if self._through_now and sys.platform == "win32":
+                self._win_through(True)   # Qt may reset the style: re-apply
             return
         self._cursor_last = gpos
+        # Over a button: take this click. Anywhere else: let it through.
+        hot = self._cursor_on_button()
+        if hot == self._through_now:
+            self._set_input(not hot)
+            self._hover_button = self._button_at(self.mapFromGlobal(gpos)) if hot else None
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hot
+                           else Qt.CursorShape.ArrowCursor)
+            self.update()
+        if hot:
+            return  # mouse moves arrive normally while over the button
         pos = self.mapFromGlobal(gpos)
         d = self._date_at(pos) if self.rect().contains(pos) else None
         if d is not None and not self._cursor_on_desktop():
