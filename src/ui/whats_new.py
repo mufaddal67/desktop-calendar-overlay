@@ -1,6 +1,11 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.3": [
+        "Fixed: the calendar vanished when you turned edit mode off.",
+        "Days pop up a little when you point at them again, in view-only "
+        "mode too.",
+    ],
     "1.6.2": [
         "Fixed: the app could close straight away on start without showing "
         "anything.",

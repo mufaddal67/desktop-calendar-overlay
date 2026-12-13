@@ -3,8 +3,12 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
-## Unreleased
+## 1.6.3
 
+- Fixed: turning edit mode off in Full wallpaper with "Keep icons on top"
+  made the calendar vanish. Moving the window back onto the wallpaper layer
+  sends it no paint message, so Qt treated it as hidden and stopped drawing.
+  The window is now told to redraw whenever it joins or leaves that layer.
 - Days pop up a little under the mouse again: the box grows and lifts
   slightly, then eases back when the mouse leaves. It works in every layout
   and in view-only full wall too, where the calendar lets clicks through to

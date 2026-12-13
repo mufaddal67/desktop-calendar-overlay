@@ -198,6 +198,30 @@ def _ensure_layered(h):
         user32.SetLayeredWindowAttributes(h, 0, 255, LWA_ALPHA)
 
 
+user32.RedrawWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p,
+                                ctypes.c_uint]
+user32.RedrawWindow.restype = wintypes.BOOL
+RDW_INVALIDATE = 0x0001
+RDW_ERASE = 0x0004
+RDW_ALLCHILDREN = 0x0080
+RDW_UPDATENOW = 0x0100
+RDW_FRAME = 0x0400
+
+
+def _repaint(h):
+    """Make Windows ask the window to draw itself again.
+
+    Moving a window onto or off the wallpaper layer sends it no paint message,
+    so Qt keeps treating it as hidden and stops drawing. The layer then shows
+    an empty surface: the calendar vanished when edit mode was turned off.
+    """
+    try:
+        user32.RedrawWindow(h, None, None, RDW_INVALIDATE | RDW_ERASE
+                            | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME)
+    except Exception:
+        pass
+
+
 def _wallpaper_slot():
     """Where to stack a window inside the desktop layer."""
     if _raised and _icons_view and IsWindow(_icons_view):
@@ -220,8 +244,13 @@ def parent_to_desktop(hwnd):
                 _ensure_layered(h)
             SetParent(h, workerw)
             _keep_screen_place(h, rect, workerw)
+            moved = True
+        else:
+            moved = False
         SetWindowPos(h, _wallpaper_slot(), 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW)
+        if moved:
+            _repaint(h)
         return True
     # Fallback: the window still floats, keep it at the very bottom.
     keep_at_bottom(hwnd)
@@ -290,6 +319,7 @@ def detach_from_desktop(hwnd):
         # Back to screen numbers: keep it where it was.
         SetWindowPos(h, None, rect.left, rect.top, 0, 0,
                      SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+    _repaint(h)
     return True
 
 
