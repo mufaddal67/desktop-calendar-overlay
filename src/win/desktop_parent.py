@@ -232,6 +232,14 @@ def _wallpaper_slot():
 def parent_to_desktop(hwnd):
     """Parent the window to the desktop layer. True when fully on the desktop."""
     workerw = find_workerw()
+    if workerw and not _raised:
+        # Windows 10 / 11 before 24H2: the wallpaper WorkerW is a window of
+        # Explorer, and Qt cannot draw a see-through window inside it
+        # (UpdateLayeredWindowIndirect fails with "The parameter is
+        # incorrect"), so the calendar was invisible there. Stay a normal
+        # window at the very bottom instead; view-only lets clicks through.
+        keep_at_bottom(hwnd)
+        return False
     if workerw:
         h = wintypes.HWND(hwnd)
         if _hv(GetParent(h)) != _hv(workerw):

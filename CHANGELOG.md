@@ -3,6 +3,24 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.6.4
+
+- Fixed: on Windows 10 (and Windows 11 before 24H2) the Full wallpaper
+  calendar was invisible in view-only mode with "Keep icons on top". It was
+  placed inside Explorer's wallpaper window, where Qt cannot draw a
+  see-through window (UpdateLayeredWindowIndirect fails). There it now stays
+  a normal window at the very bottom: see-through, and clicks still reach
+  the desktop icons. Windows 11 24H2 and newer keep the under-the-icons
+  layout. macOS is not affected.
+- Safer releases: every build now starts the real app on Windows and macOS
+  and walks the layouts that broke before (full wall with icons on top, edit
+  mode on and off, corner). A crash, a hidden calendar or a failed draw
+  stops the release.
+- PyQt6 is pinned to the tested 6.12 series, so a new version can no longer
+  slip into a build unnoticed (that is what broke 1.6.0).
+- The app keeps a small log at ~/.desktop_calendar.log with crash stacks and
+  Qt warnings, so a silent failure leaves a trace.
+
 ## 1.6.3
 
 - Fixed: turning edit mode off in Full wallpaper with "Keep icons on top"

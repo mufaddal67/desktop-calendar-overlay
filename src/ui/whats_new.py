@@ -1,6 +1,10 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.4": [
+        "Fixed: on Windows 10 the full-wallpaper calendar could be invisible "
+        "when edit mode was off.",
+    ],
     "1.6.3": [
         "Fixed: the calendar vanished when you turned edit mode off.",
         "Days pop up a little when you point at them again, in view-only "

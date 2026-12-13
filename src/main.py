@@ -117,9 +117,105 @@ def _trim_memory():
         pass
 
 
+_LOG_PATH = os.path.join(os.path.expanduser("~"), ".desktop_calendar.log")
+# Qt warnings that mean the calendar is not drawn, or a window call failed.
+_PROBLEM_WORDS = ("failed", "cannot", "unable", "invalid")
+_problems = []
+
+
+def _start_diagnostics():
+    """Keep a small log next to the settings, so a silent failure leaves a trace.
+
+    A native crash (like the PyQt6 6.12 one in 1.6.0, which closed the app with
+    nothing on screen) writes its stack to the log, and so does every Qt
+    warning, such as the "UpdateLayeredWindowIndirect failed" that hid the
+    calendar on Windows 10 in 1.6.3.
+    """
+    try:
+        if os.path.exists(_LOG_PATH) and os.path.getsize(_LOG_PATH) > 256 * 1024:
+            os.replace(_LOG_PATH, _LOG_PATH + ".old")
+        fh = open(_LOG_PATH, "a", encoding="utf-8", buffering=1)
+        import faulthandler, datetime
+        fh.write("\n--- start {} {}\n".format(__version__,
+                                               datetime.datetime.now().isoformat(timespec="seconds")))
+        faulthandler.enable(fh)
+        _start_diagnostics._fh = fh
+    except Exception:
+        fh = None
+    try:
+        from PyQt6.QtCore import qInstallMessageHandler, QtMsgType
+
+        def handler(kind, _context, message):
+            text = str(message)
+            if fh is not None:
+                try:
+                    fh.write("qt: " + text + "\n")
+                except Exception:
+                    pass
+            if (kind in (QtMsgType.QtWarningMsg, QtMsgType.QtCriticalMsg,
+                         QtMsgType.QtFatalMsg)
+                    and any(w in text.lower() for w in _PROBLEM_WORDS)):
+                _problems.append(text)
+
+        qInstallMessageHandler(handler)
+    except Exception:
+        pass
+
+
+def _smoke_test(app, ov):
+    """DC_SMOKE_TEST=<file>: the release build checks itself, then quits.
+
+    It walks the layouts that have broken before (full wall in view-only with
+    the icons on top, edit mode on and off, corner), and fails the build when
+    the app crashes, the calendar is hidden, or Qt reports a failed draw.
+    """
+    out = os.environ.get("DC_SMOKE_TEST")
+    if not out:
+        return
+    from PyQt6.QtCore import QTimer
+    steps = []
+    ov.cfg["keep_icons_on_top"] = True
+
+    def layout(mode):
+        def go():
+            ov.layout_mode = mode
+            ov.cfg["layout"] = mode
+            ov._apply_layout()
+        return go
+
+    plan = [(1000, layout("fullwall")), (3000, lambda: ov.set_edit_mode(True)),
+            (5000, lambda: ov.set_edit_mode(False)), (8000, layout("corner")),
+            (10000, layout("fullwall"))]
+
+    def check(tag):
+        def go():
+            steps.append("{}: visible={} problems={}".format(tag, ov.isVisible(),
+                                                              len(_problems)))
+            if not ov.isVisible():
+                _problems.append(tag + ": the calendar window is hidden")
+        return go
+
+    for ms, fn in plan:
+        QTimer.singleShot(ms, fn)
+        QTimer.singleShot(ms + 1500, check("after step at {} ms".format(ms)))
+
+    def finish():
+        try:
+            with open(out, "w", encoding="utf-8") as f:
+                f.write("\n".join(steps) + "\n")
+                f.write("PASS\n" if not _problems else
+                        "FAIL\n" + "\n".join(_problems) + "\n")
+        except Exception:
+            pass
+        app.exit(0 if not _problems else 3)
+
+    QTimer.singleShot(13000, finish)
+
+
 def main():
     # Started by Windows at sign-in: no boxes, just the calendar.
     quiet = "--background" in sys.argv
+    _start_diagnostics()
     _run_quietly()
     _cleanup_old_files()
     if not _ensure_single_instance():
@@ -143,8 +239,10 @@ def main():
     _config_path = _os.path.join(_os.path.expanduser("~"), ".desktop_calendar.json")
     _first_run = not _os.path.exists(_config_path)
     cfg = load_config()
+    # A self-check run must not touch the sign-in item or the Start menu.
+    _smoke = bool(_os.environ.get("DC_SMOKE_TEST"))
     # Open on sign-in by default, so the calendar is there after a reboot.
-    if _first_run:
+    if _first_run and not _smoke:
         cfg["start_with_windows"] = True
         try:
             from ui.startup import set_enabled as _set_startup
@@ -153,15 +251,16 @@ def main():
             pass
     # Make sure the app shows up in the Start menu / Spotlight even when it
     # is not running.
-    try:
-        ensure_registered()
-    except Exception:
-        pass
-    try:
-        from ui.startup import refresh as _refresh_startup
-        _refresh_startup()
-    except Exception:
-        pass
+    if not _smoke:
+        try:
+            ensure_registered()
+        except Exception:
+            pass
+        try:
+            from ui.startup import refresh as _refresh_startup
+            _refresh_startup()
+        except Exception:
+            pass
     # Colours that oppose the wallpaper are picked live by the calendar
     # itself (see ui/wallpaper.py), so nothing to set up here.
     ov = Overlay(desktop_mode=True)
@@ -279,7 +378,10 @@ def main():
         current["last_run_version"] = __version__
         save_config(current)
 
-    QTimer.singleShot(2500, show_whats_new)
+    if os.environ.get("DC_SMOKE_TEST"):
+        _smoke_test(app, ov)
+    else:
+        QTimer.singleShot(2500, show_whats_new)
     QTimer.singleShot(15000, _trim_memory)
 
     sys.exit(app.exec())

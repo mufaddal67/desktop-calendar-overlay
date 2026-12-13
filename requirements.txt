@@ -1,4 +1,6 @@
-PyQt6>=6.6
+# Pinned to the version the app is tested with. A new PyQt6 arrives only
+# when this line is changed on purpose (6.12 silently broke 1.6.0).
+PyQt6>=6.12.1,<6.13
 certifi>=2024.0.0
 google-api-python-client>=2.100
 google-auth-oauthlib>=1.1

@@ -34,6 +34,19 @@ jobs:
         # One folder starts faster and uses less disk than one file: nothing
         # is unpacked to a temp folder on every launch.
         run: python -m PyInstaller --noconfirm --windowed --onedir --name "DesktopCalendar" --paths src --hidden-import version --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
+      - name: Self-check the built app
+        # Starts the real build and walks the layouts that broke before (full
+        # wall with icons on top, edit mode on and off, corner). Fails the
+        # release on a crash, a hidden calendar or a failed Qt draw.
+        shell: pwsh
+        run: |
+          $env:DC_SMOKE_TEST = "$PWD\smoke.txt"
+          $p = Start-Process dist\DesktopCalendar\DesktopCalendar.exe -PassThru
+          $done = $p.WaitForExit(90000)
+          Get-Content smoke.txt -ErrorAction SilentlyContinue
+          Get-Content "$env:USERPROFILE\.desktop_calendar.log" -ErrorAction SilentlyContinue | Select-Object -Last 40
+          if (-not $done) { Stop-Process -Id $p.Id -Force; Write-Error "Self-check timed out"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Error "Self-check failed (exit $($p.ExitCode))"; exit 1 }
       - name: Build the portable exe (one file)
         # Kept so versions before 1.4 can still update themselves.
         run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
@@ -107,6 +120,23 @@ jobs:
             --paths src --hidden-import version --collect-all certifi --collect-all tzdata \
             --hidden-import macos.desktop --hidden-import objc --hidden-import AppKit --hidden-import Quartz --hidden-import Cocoa \
             $ICON_ARG --add-data "assets:assets" mac/main.py
+      - name: Self-check the built app
+        # Same check as on Windows: crash, hidden calendar or failed Qt draw.
+        shell: bash
+        run: |
+          export DC_SMOKE_TEST="$PWD/smoke.txt"
+          "dist/Desktop Calendar.app/Contents/MacOS/Desktop Calendar" &
+          pid=$!
+          ( sleep 90; kill -9 $pid 2>/dev/null ) &
+          watcher=$!
+          set +e
+          wait $pid
+          code=$?
+          set -e
+          kill $watcher 2>/dev/null || true
+          cat smoke.txt || true
+          tail -40 ~/.desktop_calendar.log || true
+          exit $code
       - name: Zip app
         run: cd dist && zip -r DesktopCalendar-macOS.zip "Desktop Calendar.app"
       - name: Upload artifact
