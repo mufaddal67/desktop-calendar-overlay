@@ -692,6 +692,20 @@ class Overlay(QWidget):
         self._tasks = None
         self.popup_hidden_at = 0.0
         self.setMouseTracking(True)
+        # Hover pop: each day grows a little under the cursor and settles
+        # back when it leaves. _pop holds each day's amount (0 to 1).
+        self._pop = {}
+        self._pop_timer = QTimer(self)
+        self._pop_timer.setInterval(16)
+        self._pop_timer.timeout.connect(self._step_pop)
+        # In view-only full wall the calendar lets the mouse through to the
+        # desktop icons, so it gets no mouse moves: watch the cursor instead.
+        self._cursor_last = None
+        self._cursor_timer = QTimer(self)
+        self._cursor_timer.setInterval(40)
+        self._cursor_timer.timeout.connect(self._poll_cursor)
+        if not preview:
+            self._cursor_timer.start()
         if preview:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
             self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
@@ -1616,7 +1630,7 @@ class Overlay(QWidget):
                 in_month = d.month == self.view_month
                 is_today = d == ty_today
                 hover = self._hover_date is not None and d == self._hover_date
-                inner = cell.adjusted(gap, gap, -gap, -gap)
+                inner = self._popped(cell.adjusted(gap, gap, -gap, -gap), d, gap)
 
                 # Every day of the month gets its own outline in the accent:
                 # the wallpaper's opposite colour, so the grid stands out.
@@ -1868,6 +1882,7 @@ class Overlay(QWidget):
             inner = cell.adjusted(3, 0, -3, 0)
             is_today = d == ty
             hover = self._hover_date == d
+            inner = self._popped(inner, d, 3)
             if is_today:
                 p.setPen(QPen(_alpha(accent, 1.0), 1.6))
                 p.setBrush(_alpha(accent, 0.18))
@@ -2002,6 +2017,92 @@ class Overlay(QWidget):
         if self.layout_mode == "corner":
             self._drag_offset = self._press_global - self.frameGeometry().topLeft()
 
+    # ---- hover pop ----
+    def _set_hover_date(self, d):
+        if d == self._hover_date:
+            return
+        self._hover_date = d
+        if d is not None:
+            self._pop.setdefault(d, 0.0)
+        if not self._pop_timer.isActive():
+            self._pop_timer.start()
+        self.update()
+
+    def _step_pop(self):
+        """Ease every day toward its target: the hovered day up, others down."""
+        moving = False
+        for d in list(self._pop):
+            target = 1.0 if d == self._hover_date else 0.0
+            v = self._pop[d] + (target - self._pop[d]) * 0.32
+            if abs(target - v) < 0.02:
+                v = target
+            else:
+                moving = True
+            if v == 0.0 and target == 0.0:
+                del self._pop[d]
+            else:
+                self._pop[d] = v
+        if not moving:
+            self._pop_timer.stop()
+        self.update()
+
+    def _popped(self, inner, d, gap):
+        """The day's box, grown and lifted a little by its hover pop."""
+        v = self._pop.get(d, 0.0)
+        if v <= 0.0:
+            return inner
+        # Ease out, and never grow past the gap so neighbours stay untouched.
+        e = 1 - (1 - v) ** 3
+        g = gap * 0.9 * e
+        lift = min(1.5, gap * 0.4) * e
+        return inner.adjusted(-g, -g - lift, g, g - lift)
+
+    def _poll_cursor(self):
+        """View-only full wall: find the hovered day from the cursor itself."""
+        if not self.isVisible() or self.preview:
+            return
+        if not self.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents):
+            return  # mouse moves arrive normally
+        from PyQt6.QtGui import QCursor
+        gpos = QCursor.pos()
+        if gpos == self._cursor_last:
+            return
+        self._cursor_last = gpos
+        pos = self.mapFromGlobal(gpos)
+        d = self._date_at(pos) if self.rect().contains(pos) else None
+        if d is not None and not self._cursor_on_desktop():
+            d = None
+        self._set_hover_date(d)
+
+    def _cursor_on_desktop(self):
+        """True when nothing but the desktop is under the cursor."""
+        if sys.platform != "win32":
+            # macOS: the calendar sits on the desktop level, and a hover pop
+            # behind another window is not seen, so no check is needed.
+            return True
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            user32.WindowFromPoint.restype = wintypes.HWND
+            user32.WindowFromPoint.argtypes = [wintypes.POINT]
+            user32.GetAncestor.restype = wintypes.HWND
+            user32.GetAncestor.argtypes = [wintypes.HWND, ctypes.c_uint]
+            user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+            pt = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(pt))  # physical pixels
+            hwnd = user32.WindowFromPoint(pt)
+            if not hwnd:
+                return False
+            root = user32.GetAncestor(hwnd, 2)  # GA_ROOT
+            if root and int(root) == int(self.winId()):
+                return True
+            buf = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(root or hwnd, buf, 64)
+            return buf.value in ("Progman", "WorkerW")
+        except Exception:
+            return True
+
     def mouseMoveEvent(self, event):
         pos = event.position().toPoint()
         if self._dragging_clock:
@@ -2016,7 +2117,7 @@ class Overlay(QWidget):
         hover = self._date_at(pos)
         button = self._button_at(pos)
         if hover != self._hover_date or button != self._hover_button:
-            self._hover_date = hover
+            self._set_hover_date(hover)
             self._hover_button = button
             self.setCursor(Qt.CursorShape.PointingHandCursor
                            if (hover or button) else Qt.CursorShape.ArrowCursor)
@@ -2034,7 +2135,7 @@ class Overlay(QWidget):
 
     def leaveEvent(self, event):
         self._mouse_inside = False
-        self._hover_date = None
+        self._set_hover_date(None)
         self._hover_button = None
         self.update()
         super().leaveEvent(event)

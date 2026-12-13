@@ -3,6 +3,13 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## Unreleased
+
+- Days pop up a little under the mouse again: the box grows and lifts
+  slightly, then eases back when the mouse leaves. It works in every layout
+  and in view-only full wall too, where the calendar lets clicks through to
+  the desktop icons and so never saw the mouse. Windows and macOS.
+
 ## 1.6.2
 
 - Fixed: the app closed straight away on start, with nothing on screen,
