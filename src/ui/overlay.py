@@ -864,29 +864,29 @@ def _draw_weather_icon(p, rect, condition, style, color):
     elif cond == "partly":
         sun(cx - r * 0.25, cy - r * 0.25, r * 0.75)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        cloud(cx + r * 0.15, cy + r * 0.2, r * 0.85)
+        cloud(cx + r * 0.15, cy + r * 0.2, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
     elif cond == "cloudy" or cond == "fog":
-        cloud(cx, cy, r, filled=(cond == "cloudy"))
+        cloud(cx, cy, r, filled=(style in ("soft", "filled", "duotone")))
         if cond == "fog":
             p.setBrush(Qt.BrushStyle.NoBrush)
             for i in range(3):
                 yl = cy + r * 0.1 + i * (r * 0.22)
                 p.drawLine(QPointF(cx - r * 0.7, yl), QPointF(cx + r * 0.7, yl))
     elif cond == "rain":
-        cloud(cx, cy - r * 0.15, r * 0.85, filled=True)
+        cloud(cx, cy - r * 0.15, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
         p.setBrush(Qt.BrushStyle.NoBrush)
         for i in range(3):
             x = cx - r * 0.4 + i * (r * 0.4)
             p.drawLine(QPointF(x, cy + r * 0.35), QPointF(x - r * 0.12, cy + r * 0.75))
     elif cond == "snow":
-        cloud(cx, cy - r * 0.15, r * 0.85, filled=True)
+        cloud(cx, cy - r * 0.15, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
         p.setBrush(Qt.BrushStyle.NoBrush)
         for i in range(3):
             x = cx - r * 0.4 + i * (r * 0.4)
             y = cy + r * 0.55
             p.drawEllipse(QPointF(x, y), 1.3, 1.3)
     elif cond == "storm":
-        cloud(cx, cy - r * 0.2, r * 0.85, filled=True)
+        cloud(cx, cy - r * 0.2, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
         # lightning bolt
         p.setBrush(Qt.BrushStyle.NoBrush)
         pts = [QPointF(cx - r * 0.05, cy + r * 0.2),
