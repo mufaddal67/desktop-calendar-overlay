@@ -33,7 +33,7 @@ jobs:
       - name: Build the installed app (one folder)
         # One folder starts faster and uses less disk than one file: nothing
         # is unpacked to a temp folder on every launch.
-        run: python -m PyInstaller --noconfirm --windowed --onedir --name "DesktopCalendar" --paths src --hidden-import version --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
+        run: python -m PyInstaller --noconfirm --windowed --onedir --name "DesktopCalendar" --paths src --hidden-import version --hidden-import integrations.weather --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
       - name: Self-check the built app
         # Starts the real build and walks the layouts that broke before (full
         # wall with icons on top, edit mode on and off, corner). Fails the
@@ -49,7 +49,7 @@ jobs:
           if ($p.ExitCode -ne 0) { Write-Error "Self-check failed (exit $($p.ExitCode))"; exit 1 }
       - name: Build the portable exe (one file)
         # Kept so versions before 1.4 can still update themselves.
-        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
+        run: python -m PyInstaller --noconfirm --windowed --onefile --name "DesktopCalendar-Windows" --paths src --hidden-import version --hidden-import integrations.weather --collect-all certifi --collect-all tzdata --icon assets/icon.ico --add-data "assets;assets" src/main.py
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -117,7 +117,7 @@ jobs:
             ICON_ARG=""
           fi
           python3 -m PyInstaller --noconfirm --windowed --name "Desktop Calendar" \
-            --paths src --hidden-import version --collect-all certifi --collect-all tzdata \
+            --paths src --hidden-import version --hidden-import integrations.weather --collect-all certifi --collect-all tzdata \
             --hidden-import macos.desktop --hidden-import objc --hidden-import AppKit --hidden-import Quartz --hidden-import Cocoa \
             $ICON_ARG --add-data "assets:assets" mac/main.py
       - name: Self-check the built app
