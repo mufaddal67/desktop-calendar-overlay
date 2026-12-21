@@ -814,7 +814,7 @@ def _draw_weather_icon(p, rect, condition, style, color):
     r = min(rect.width(), rect.height()) / 2.0 - 1.0
     soft = (style == "soft")
     outline = (style == "outline")
-    pen_w = 1.2 if style == "minimal" else 1.6
+    pen_w = 1.6 if style == "minimal" else 2.0
     pen = QPen(color, pen_w)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -2121,8 +2121,8 @@ class Overlay(QWidget):
             return
         x, y = self._clamp_clock(*self._clock_offset)
         cw, ch = self._clock_size()
-        size = 20 if self._full() else 16
-        wy = y + ch + 4
+        size = 36 if self._full() else 28
+        wy = y + ch + 6
         wx = x
         # Keep inside the window.
         if wy + size > self.height():
@@ -2135,11 +2135,11 @@ class Overlay(QWidget):
                            data.get("condition", "cloudy"), style, color)
         temp = data.get("temp")
         tstr = (f"{temp:.0f}\u00b0" if isinstance(temp, (int, float)) else "--")
-        f = _body(cfg, 11 if self._full() else 9, QFont.Weight.Medium)
+        f = _body(cfg, 16 if self._full() else 13, QFont.Weight.Medium)
         p.setFont(f)
         fm = QFontMetricsF(f)
         p.setPen(color)
-        p.drawText(QPointF(wx + size + 5, wy + (size + fm.ascent() - fm.descent()) / 2),
+        p.drawText(QPointF(wx + size + 6, wy + (size + fm.ascent() - fm.descent()) / 2),
                    tstr)
 
     def _draw_nav(self, p, at_today):
