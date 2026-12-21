@@ -1264,9 +1264,9 @@ class Overlay(QWidget):
                 return [int(legacy[0]), int(legacy[1])]
             except (TypeError, ValueError):
                 pass
-        # Line the clock up with the calendar's left edge.
+        # Default: time and date on the top right.
         pad = 56 if layout == "fullwall" else 26
-        return [pad, pad - 4]
+        return [99999, pad - 4]
 
     def set_layout(self, mode):
         if mode == self.layout_mode:
@@ -2114,33 +2114,66 @@ class Overlay(QWidget):
         p.drawText(QPointF(x + 2 + fm2.horizontalAdvance(d), ly), rest)
 
     def _draw_weather(self, p):
-        """Small weather badge, drawn just below the clock."""
+        """Weather card on the top left: icon, temperature and condition."""
         cfg = self.cfg
         data = cfg.get("_weather")
         if not isinstance(data, dict):
             return
-        x, y = self._clamp_clock(*self._clock_offset)
-        cw, ch = self._clock_size()
-        size = 36 if self._full() else 28
-        wy = y + ch + 6
-        wx = x
-        # Keep inside the window.
-        if wy + size > self.height():
-            wy = max(0, y - size - 4)
-        if wx + size + 40 > self.width():
-            wx = max(0, self.width() - size - 44)
+        full = self._full()
+        pad = 56 if full else 26
+        icon_size = 44 if full else 34
+        temp_size = 30 if full else 24
+        cond_size = 11 if full else 9
+        x = pad
+        y = pad - 4
         color = _ink(cfg, 220)
         style = cfg.get("weather_style", "minimal")
-        _draw_weather_icon(p, QRectF(wx, wy, size, size),
-                           data.get("condition", "cloudy"), style, color)
+        condition = data.get("condition", "cloudy")
         temp = data.get("temp")
         tstr = (f"{temp:.0f}\u00b0" if isinstance(temp, (int, float)) else "--")
-        f = _body(cfg, 16 if self._full() else 13, QFont.Weight.Medium)
-        p.setFont(f)
-        fm = QFontMetricsF(f)
+        labels = {"clear": "Clear", "partly": "Partly cloudy",
+                  "cloudy": "Cloudy", "fog": "Fog", "rain": "Rain",
+                  "snow": "Snow", "storm": "Storm"}
+        clabel = labels.get(condition, condition.title())
+
+        ftemp = _body(cfg, temp_size, QFont.Weight.Medium)
+        fmtemp = QFontMetricsF(ftemp)
+        fcond = _body(cfg, cond_size, QFont.Weight.Normal)
+        fmcond = QFontMetricsF(fcond)
+        text_w = max(fmtemp.horizontalAdvance(tstr),
+                     fmcond.horizontalAdvance(clabel))
+        panel_w = icon_size + 12 + int(text_w) + 16
+        panel_h = max(icon_size + 16,
+                      int(fmtemp.height() + fmcond.height() + 12))
+        # Keep the card on screen.
+        if x + panel_w > self.width():
+            x = max(0, self.width() - panel_w - pad)
+        if y + panel_h > self.height():
+            y = max(0, self.height() - panel_h - pad)
+
+        rect = QRectF(x, y, panel_w, panel_h)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 14, 14)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(_alpha(_tint(cfg), 0.32))
+        p.drawPath(path)
+        p.setPen(QPen(_ink(cfg, 40), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+
+        ix = x + 8
+        iy = y + (panel_h - icon_size) / 2.0
+        _draw_weather_icon(p, QRectF(ix, iy, icon_size, icon_size),
+                           condition, style, color)
+        tx = ix + icon_size + 8
+        ty = y + (panel_h - (fmtemp.height() + fmcond.height() + 4)) / 2.0
+        p.setFont(ftemp)
         p.setPen(color)
-        p.drawText(QPointF(wx + size + 6, wy + (size + fm.ascent() - fm.descent()) / 2),
-                   tstr)
+        p.drawText(QPointF(tx, ty + fmtemp.ascent()), tstr)
+        p.setFont(fcond)
+        p.setPen(_ink(cfg, 150))
+        p.drawText(QPointF(tx, ty + fmtemp.height() + 2 + fmcond.ascent()),
+                   clabel)
 
     def _draw_nav(self, p, at_today):
         """Today pill and round arrows, with a hover state."""
