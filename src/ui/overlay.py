@@ -812,13 +812,19 @@ def _draw_weather_icon(p, rect, condition, style, color):
     cx = rect.center().x()
     cy = rect.center().y()
     r = min(rect.width(), rect.height()) / 2.0 - 1.0
-    soft = (style == "soft")
+    soft = style in ("soft", "filled", "duotone")
     outline = (style == "outline")
-    pen_w = 1.6 if style == "minimal" else 2.0
+    bold = (style == "bold")
+    glass = (style == "glass")
+    pen_w = 2.4 if bold else (1.6 if style == "minimal" else 2.0)
     pen = QPen(color, pen_w)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
+    if glass:
+        p.setBrush(_alpha(color, 0.10))
+        p.drawEllipse(QPointF(cx, cy), r, r)
+        p.setBrush(Qt.BrushStyle.NoBrush)
     if soft:
         p.setBrush(_alpha(color, 0.22))
     else:
@@ -925,6 +931,9 @@ class Overlay(QWidget):
         self._weather_card_rect = None
         self._weather_close_rect = None
         self._clock_close_rect = None
+        self._clock_resize_rect = None
+        self._weather_resize_rect = None
+        self._title_resize_rect = None
         self._weather_card_size = (120, 60)
         # While the clock is dragged the rest is drawn once into _drag_cache,
         # so each move only redraws the clock (smooth, even full screen).
@@ -932,6 +941,10 @@ class Overlay(QWidget):
         self._clock_snap = None       # name of the spot the clock snapped to
         self._clock_guide = None      # QRect of the nearest snap spot
         self._drag_piece = None       # "clock" or "title" while one is dragged
+        self._resizing_piece = None   # piece being resized
+        self._resize_start_rect = None
+        self._resize_start_diag = 1.0
+        self._resize_start_scale = 1.0
         self._title_text = ("", "")   # month title and year, as last drawn
         self._hide_title = False
         self._clock_offset = self._clock_offset_for(
@@ -2091,15 +2104,16 @@ class Overlay(QWidget):
     def _clock_size(self):
         """Width and height of the clock with its date line."""
         cfg = self.cfg
-        font = _font(cfg, 56 if self._full() else 48, QFont.Weight.Light, -1.0)
+        sc = self._clock_scale()
+        font = _font(cfg, int((56 if self._full() else 48) * sc), QFont.Weight.Light, -1.0)
         fm = QFontMetricsF(font)
         t = self.now.strftime("%H:%M") if cfg.get("clock_24h", True) else \
             self.now.strftime("%I:%M").lstrip("0")
         w = fm.horizontalAdvance(t)
         if not cfg.get("clock_24h", True):
-            fs = QFontMetricsF(_body(cfg, 13, QFont.Weight.Medium, 0.6))
+            fs = QFontMetricsF(_body(cfg, int(13 * sc), QFont.Weight.Medium, 0.6))
             w += 8 + fs.horizontalAdvance(self.now.strftime("%p"))
-        f2 = QFontMetricsF(_font(cfg, 10 if _is_display(cfg) else 9,
+        f2 = QFontMetricsF(_font(cfg, int((10 if _is_display(cfg) else 9) * sc),
                                  QFont.Weight.DemiBold, 1.6))
         line = self.now.strftime("%A").upper() + " · " + \
             self.now.strftime("%d %B").lstrip("0").upper()
@@ -2120,10 +2134,47 @@ class Overlay(QWidget):
         y = max(0, min(int(y), self.height() - h))
         return [x, y]
 
+    def _start_resize(self, piece, pos):
+        self._resizing_piece = piece
+        if piece == "clock":
+            rect = self._clock_rect()
+            self._resize_start_scale = self._clock_scale()
+        elif piece == "weather":
+            r = getattr(self, "_weather_card_rect", None)
+            rect = r if r is not None else QRect(0, 0, 1, 1)
+            self._resize_start_scale = self._weather_scale()
+        else:
+            x, y = self._title_pos()
+            w, h = self._title_size()
+            rect = QRect(int(x), int(y), w, h)
+            self._resize_start_scale = self._title_scale()
+        self._resize_start_rect = QRect(rect)
+        diag = (rect.width() ** 2 + rect.height() ** 2) ** 0.5
+        self._resize_start_diag = diag if diag > 1 else 1.0
+        self._resize_start_pos = pos
+
     def _weather_size(self):
         if getattr(self, "_weather_card_size", None):
             return self._weather_card_size
         return (120, 60)
+
+    def _clock_scale(self):
+        try:
+            return max(0.5, min(4.0, float(self.cfg.get("clock_scale", 1.0) or 1.0)))
+        except (TypeError, ValueError):
+            return 1.0
+
+    def _weather_scale(self):
+        try:
+            return max(0.5, min(4.0, float(self.cfg.get("weather_scale", 1.0) or 1.0)))
+        except (TypeError, ValueError):
+            return 1.0
+
+    def _title_scale(self):
+        try:
+            return max(0.5, min(4.0, float(self.cfg.get("title_scale", 1.0) or 1.0)))
+        except (TypeError, ValueError):
+            return 1.0
 
     def _draw_clock(self, p):
         cfg = self.cfg
@@ -2134,14 +2185,15 @@ class Overlay(QWidget):
         else:
             t = self.now.strftime("%I:%M").lstrip("0")
             suffix = self.now.strftime("%p")
-        big = 56 if self._full() else 48
+        sc = self._clock_scale()
+        big = int((56 if self._full() else 48) * sc)
         font = _font(cfg, big, QFont.Weight.Light, -1.0)
         p.setFont(font)
         fm = QFontMetricsF(font)
         p.setPen(_ink(cfg, 250))
         p.drawText(QPointF(x, y + fm.ascent()), t)
         if suffix:
-            fs = _body(cfg, 13, QFont.Weight.Medium, 0.6)
+            fs = _body(cfg, int(13 * sc), QFont.Weight.Medium, 0.6)
             p.setFont(fs)
             p.setPen(_ink(cfg, 150))
             p.drawText(QPointF(x + fm.horizontalAdvance(t) + 8,
@@ -2150,7 +2202,7 @@ class Overlay(QWidget):
         accent = _accent(cfg)
         d = self.now.strftime("%A").upper()
         rest = " · " + self.now.strftime("%d %B").lstrip("0").upper()
-        f2 = _font(cfg, 10 if _is_display(cfg) else 9, QFont.Weight.DemiBold, 1.6)
+        f2 = _font(cfg, int((10 if _is_display(cfg) else 9) * sc), QFont.Weight.DemiBold, 1.6)
         p.setFont(f2)
         fm2 = QFontMetricsF(f2)
         ly = y + fm.ascent() + fm.descent() + 4 + fm2.ascent()
@@ -2167,6 +2219,14 @@ class Overlay(QWidget):
         p.setPen(QPen(_ink(cfg, 180), 1.4))
         p.drawLine(QPointF(cxr + 2, cyr + 2), QPointF(cxr + 10, cyr + 10))
         p.drawLine(QPointF(cxr + 10, cyr + 2), QPointF(cxr + 2, cyr + 10))
+        # Resize handle at bottom-right.
+        hr = 9
+        hx = int(x + cw - hr - 2)
+        hy = int(y + ch - hr - 2)
+        self._clock_resize_rect = QRect(hx, hy, hr, hr)
+        p.setPen(QPen(_ink(cfg, 180), 1.2))
+        p.setBrush(_alpha(_ink(cfg, 180), 0.25))
+        p.drawRect(QRectF(hx, hy, hr, hr))
 
     def _draw_weather(self, p):
         """Weather card on the top left: icon, temperature and condition."""
@@ -2175,9 +2235,10 @@ class Overlay(QWidget):
         if not isinstance(data, dict):
             return
         full = self._full()
-        icon_size = 44 if full else 34
-        temp_size = 30 if full else 24
-        cond_size = 11 if full else 9
+        sc = self._weather_scale()
+        icon_size = int((44 if full else 34) * sc)
+        temp_size = int((30 if full else 24) * sc)
+        cond_size = int((11 if full else 9) * sc)
         x, y = self._clamp_weather(*self._weather_offset)
         color = _ink(cfg, 220)
         style = cfg.get("weather_style", "minimal")
@@ -2202,14 +2263,8 @@ class Overlay(QWidget):
         self._weather_card_rect = QRect(int(x), int(y), panel_w, panel_h)
 
         rect = QRectF(x, y, panel_w, panel_h)
-        path = QPainterPath()
-        path.addRoundedRect(rect, 14, 14)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(_alpha(_tint(cfg), 0.32))
-        p.drawPath(path)
-        p.setPen(QPen(_ink(cfg, 40), 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(path)
+        # No tinted panel: keep the weather card transparent so it matches
+        # the rest of the calendar.
 
         ix = x + 8
         iy = y + (panel_h - icon_size) / 2.0
@@ -2231,6 +2286,14 @@ class Overlay(QWidget):
         p.setPen(QPen(_ink(cfg, 180), 1.4))
         p.drawLine(QPointF(cxr + 2, cyr + 2), QPointF(cxr + 10, cyr + 10))
         p.drawLine(QPointF(cxr + 10, cyr + 2), QPointF(cxr + 2, cyr + 10))
+        # Resize handle at bottom-right.
+        hr = 9
+        hx = int(x + panel_w - hr - 2)
+        hy = int(y + panel_h - hr - 2)
+        self._weather_resize_rect = QRect(hx, hy, hr, hr)
+        p.setPen(QPen(_ink(cfg, 180), 1.2))
+        p.setBrush(_alpha(_ink(cfg, 180), 0.25))
+        p.drawRect(QRectF(hx, hy, hr, hr))
 
     def _draw_nav(self, p, at_today):
         """Today pill and round arrows, with a hover state."""
@@ -2261,7 +2324,8 @@ class Overlay(QWidget):
         p.drawText(today_r, Qt.AlignmentFlag.AlignCenter, "Today")
 
     def _title_fonts(self):
-        size = 28 if self._full() else 23
+        sc = self._title_scale()
+        size = int((28 if self._full() else 23) * sc)
         return (_font(self.cfg, size, QFont.Weight.DemiBold, -0.3),
                 _font(self.cfg, size, QFont.Weight.Light, -0.3))
 
@@ -2306,6 +2370,15 @@ class Overlay(QWidget):
         p.setFont(fy)
         p.setPen(_ink(cfg, 130))
         p.drawText(QPointF(x + fm.horizontalAdvance(title) + 8, base), sub)
+        # Resize handle at bottom-right.
+        w, h = self._title_size()
+        hr = 9
+        hx = int(x + w - hr - 2)
+        hy = int(y + h - hr - 2)
+        self._title_resize_rect = QRect(hx, hy, hr, hr)
+        p.setPen(QPen(_ink(cfg, 180), 1.2))
+        p.setBrush(_alpha(_ink(cfg, 180), 0.25))
+        p.drawRect(QRectF(hx, hy, hr, hr))
 
     def _draw_weekdays(self, p, x0, y, cw, today_col=None):
         cfg = self.cfg
@@ -2798,6 +2871,12 @@ class Overlay(QWidget):
         wr = getattr(self, "_weather_close_rect", None)
         if wr is not None and wr.adjusted(-4, -4, 4, 4).contains(pt):
             return "hide_weather"
+        for piece, rect_attr in (("clock", "_clock_resize_rect"),
+                                 ("weather", "_weather_resize_rect"),
+                                 ("title", "_title_resize_rect")):
+            rr = getattr(self, rect_attr, None)
+            if rr is not None and rr.adjusted(-4, -4, 4, 4).contains(pt):
+                return "resize_" + piece
         nr = getattr(self, "_next_rect", None)
         if nr and nr[0].adjusted(-4, -4, 4, 4).contains(pt):
             return "join"
@@ -2848,6 +2927,10 @@ class Overlay(QWidget):
             self.cfg["show_weather"] = False
             save_config(self.cfg)
             self.update()
+            return
+        if button and button.startswith("resize_"):
+            piece = button.split("_", 1)[1]
+            self._start_resize(piece, pos)
             return
         if self.cfg.get("title_draggable", True) and self._title_text[0]:
             tx, ty = self._title_pos()
@@ -3009,6 +3092,18 @@ class Overlay(QWidget):
 
     def mouseMoveEvent(self, event):
         pos = event.position().toPoint()
+        if self._resizing_piece:
+            rect = self._resize_start_rect
+            dx = pos.x() - rect.x()
+            dy = pos.y() - rect.y()
+            cur_diag = (dx * dx + dy * dy) ** 0.5
+            if cur_diag > 1:
+                scale = self._resize_start_scale * (cur_diag / self._resize_start_diag)
+                scale = max(0.5, min(4.0, scale))
+                key = self._resizing_piece + "_scale"
+                self.cfg[key] = scale
+                self.update()
+            return
         if self._dragging_clock:
             before = self._piece_rect()
             old_guide = self._clock_guide
@@ -3067,6 +3162,12 @@ class Overlay(QWidget):
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        if self._resizing_piece:
+            save_config(self.cfg)
+            self._resizing_piece = None
+            self._resize_start_rect = None
+            self.update()
+            # fall through to reset flags
         if self._dragging_clock:
             if self._drag_piece == "title":
                 pass
