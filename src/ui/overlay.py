@@ -2,7 +2,7 @@
 import datetime, os, sys, time
 
 from PyQt6.QtCore import (Qt, QTimer, QRect, QRectF, QPoint, QPointF,
-                          QPropertyAnimation, QEasingCurve)
+                          QPropertyAnimation, QEasingCurve, pyqtSignal)
 from PyQt6.QtGui import (QPainter, QColor, QFont, QPen, QLinearGradient,
                          QRadialGradient, QPixmap, QPainterPath,
                          QFontMetricsF)
@@ -900,6 +900,8 @@ class Overlay(QWidget):
     flags, no timers, no sync. It is only drawn with render().
     """
 
+    weather_ready = pyqtSignal(object)
+
     def __init__(self, desktop_mode=True, preview=False):
         super().__init__()
         self.preview = preview
@@ -984,6 +986,7 @@ class Overlay(QWidget):
         self._sync_timer.start(self.cfg.get("sync_interval_minutes", 15) * 60 * 1000)
         QTimer.singleShot(2000, self._sync_all)
         # Weather: fetched in the background, refreshed every half hour.
+        self.weather_ready.connect(self._on_weather_ready)
         self._weather_timer = QTimer(self)
         self._weather_timer.timeout.connect(self._refresh_weather)
         self._weather_timer.start(30 * 60 * 1000)
@@ -1192,6 +1195,12 @@ class Overlay(QWidget):
 
     sample_wallpaper = _sample_ink
 
+    def _on_weather_ready(self, w):
+        """Apply weather fetched on a background thread (runs on main thread)."""
+        if isinstance(w, dict):
+            self.cfg["_weather"] = w
+        self.update()
+
     def _refresh_weather(self):
         """Fetch weather in the background and store it for painting."""
         if not self.cfg.get("show_weather", True):
@@ -1212,13 +1221,10 @@ class Overlay(QWidget):
                         except Exception:
                             pass
                 w = get_weather(lat, lon)
-
-                def apply():
-                    if w is not None:
-                        self.cfg["_weather"] = w
-                    self.update()
-
-                QTimer.singleShot(0, apply)
+                try:
+                    self.weather_ready.emit(w)
+                except Exception:
+                    pass
             except Exception:
                 pass
 
