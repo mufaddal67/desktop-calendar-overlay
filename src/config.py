@@ -18,6 +18,8 @@ DEFAULTS = {
     "font_scale": 1.0,
     "clock_draggable": True,
     "title_draggable": True,      # month title can be dragged in edit mode
+    "weather_draggable": True,    # weather card can be dragged
+    "weather_pos": None,         # [x, y] for the weather card
     "bold_days": True,            # all calendar text bold; day names and numbers solid
     "small_text_boost": 1.2,      # day names, numbers and events a bit larger
     "clock_pos": None,           # [x, y] or None
