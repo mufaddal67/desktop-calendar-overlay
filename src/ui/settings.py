@@ -941,6 +941,27 @@ class SettingsWindow(QDialog):
         text.form.addRow(self.cb_bold_days)
         v.addWidget(text)
 
+        bg = _section("Background image",
+                      "Show the calendar over your own picture instead of the "
+                      "desktop wallpaper. The picture is scaled to fill the "
+                      "window, with no black bars.")
+        row = QWidget()
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(8)
+        self.ed_bg = QLineEdit()
+        self.ed_bg.setReadOnly(True)
+        self.ed_bg.setPlaceholderText("No image chosen")
+        rl.addWidget(self.ed_bg, 1)
+        btn_browse = QPushButton("Choose...")
+        btn_browse.clicked.connect(self._choose_bg)
+        btn_clear = QPushButton("Clear")
+        btn_clear.clicked.connect(self._clear_bg)
+        rl.addWidget(btn_browse)
+        rl.addWidget(btn_clear)
+        bg.form.addRow("Image", row)
+        v.addWidget(bg)
+
         win = _section("This window")
         self.cb_dark_mode = Toggle("Dark mode")
         self.cb_dark_mode.toggled.connect(lambda on: self._restyle(on))
@@ -1071,6 +1092,21 @@ class SettingsWindow(QDialog):
                                     "the arrow keys. Today, or the T key, jumps "
                                     "back to the current month."))
         v.addWidget(months)
+
+        weather = _section("Weather",
+                           "The temperature and conditions where the computer "
+                           "is, shown next to the clock. It is on by default.")
+        self.cb_show_weather = Toggle("Show the weather")
+        weather.form.addRow(self.cb_show_weather)
+        self.cb_weather_style = QComboBox()
+        self.cb_weather_style.addItem("Minimal lines", "minimal")
+        self.cb_weather_style.addItem("Soft fills", "soft")
+        self.cb_weather_style.addItem("Outline", "outline")
+        weather.form.addRow("Style", self.cb_weather_style)
+        self.btn_weather_refresh = QPushButton("Refresh location and weather")
+        self.btn_weather_refresh.clicked.connect(self._refresh_weather_now)
+        weather.form.addRow(self.btn_weather_refresh)
+        v.addWidget(weather)
         v.addStretch(1)
         return page
 
@@ -1373,12 +1409,37 @@ class SettingsWindow(QDialog):
         self.preview_caption.setText(" · ".join(bits).capitalize())
 
     # ---------- load current values ----------
+    def _choose_bg(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose a background image", "",
+            "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
+        if path:
+            self.ed_bg.setText(path)
+            self._set_dirty(True)
+
+    def _clear_bg(self):
+        self.ed_bg.setText("")
+        self._set_dirty(True)
+
+    def _refresh_weather_now(self):
+        if self.live is not None:
+            try:
+                self.live.cfg["weather_lat"] = None
+                self.live.cfg["weather_lon"] = None
+                self.live._refresh_weather()
+            except RuntimeError:
+                self.live = None
+        self.lbl_state.setText("Refreshing...")
+
     def load_values(self):
         self._loading = True
         try:
             c = self.cfg
             self.cb_show_clock.setChecked(bool(c.get("show_clock", True)))
             self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
+            self.cb_show_weather.setChecked(bool(c.get("show_weather", True)))
+            idx = self.cb_weather_style.findData(c.get("weather_style", "minimal"))
+            self.cb_weather_style.setCurrentIndex(max(0, idx))
             self.cb_next_up.setChecked(bool(c.get("show_next_up", True)))
             self.spin_remind.setValue(int(c.get("remind_minutes", 5) or 0))
             self.spin_headsup.setValue(int(c.get("headsup_minutes", 30) or 0))
@@ -1432,6 +1493,7 @@ class SettingsWindow(QDialog):
             self._mark_chip()
             self._mark_preset()
             self.ed_palette.setText(", ".join(c.get("task_colors", [])))
+            self.ed_bg.setText(c.get("background_image") or "")
             self._panel_state()
             self._reload_cals()
         finally:
@@ -1896,6 +1958,8 @@ class SettingsWindow(QDialog):
         c = dict(self.cfg)
         c["show_clock"] = self.cb_show_clock.isChecked()
         c["clock_24h"] = self.cb_clock_24h.isChecked()
+        c["show_weather"] = self.cb_show_weather.isChecked()
+        c["weather_style"] = self.cb_weather_style.currentData() or "minimal"
         c["show_next_up"] = self.cb_next_up.isChecked()
         c["remind_minutes"] = int(self.spin_remind.value())
         c["headsup_minutes"] = int(self.spin_headsup.value())
@@ -1937,6 +2001,8 @@ class SettingsWindow(QDialog):
         c["source_colors"] = {
             calendar_source(x): x.get("color", ACCENT) for x in self.calendars
         }
+        bg = (self.ed_bg.text() or "").strip()
+        c["background_image"] = bg if bg else None
         return c
 
     def _apply(self, quiet=False):

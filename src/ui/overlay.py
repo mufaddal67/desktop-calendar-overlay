@@ -805,6 +805,94 @@ def time_label(hhmm, cfg):
     return at.strftime("%I:%M %p").lstrip("0").replace("AM", "am").replace("PM", "pm")
 
 
+def _draw_weather_icon(p, rect, condition, style, color):
+    """A small minimalist weather icon, in one of a few styles."""
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    cx = rect.center().x()
+    cy = rect.center().y()
+    r = min(rect.width(), rect.height()) / 2.0 - 1.0
+    soft = (style == "soft")
+    outline = (style == "outline")
+    pen_w = 1.2 if style == "minimal" else 1.6
+    pen = QPen(color, pen_w)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    if soft:
+        p.setBrush(_alpha(color, 0.22))
+    else:
+        p.setBrush(Qt.BrushStyle.NoBrush)
+
+    def sun(cx, cy, rr, rays=True):
+        if soft:
+            p.setBrush(_alpha(color, 0.35))
+        p.drawEllipse(QPointF(cx, cy), rr * 0.42, rr * 0.42)
+        if rays:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for i in range(8):
+                import math
+                a = i * (math.pi / 4)
+                x1 = cx + math.cos(a) * rr * 0.62
+                y1 = cy + math.sin(a) * rr * 0.62
+                x2 = cx + math.cos(a) * rr * 0.95
+                y2 = cy + math.sin(a) * rr * 0.95
+                p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
+
+    def cloud(cx, cy, rr, filled=False):
+        # Three overlapping circles forming a cloud.
+        rr2 = rr * 0.45
+        centers = ((cx - rr * 0.35, cy), (cx, cy - rr * 0.12), (cx + rr * 0.35, cy))
+        path = QPainterPath()
+        for (ccx, ccy) in centers:
+            path.addEllipse(QPointF(ccx, ccy), rr2, rr2 * 0.85)
+        if soft or filled:
+            p.setBrush(_alpha(color, 0.28 if soft else 0.18))
+        else:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+
+    cond = condition or "cloudy"
+    if cond == "clear":
+        sun(cx, cy, r)
+    elif cond == "partly":
+        sun(cx - r * 0.25, cy - r * 0.25, r * 0.75)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        cloud(cx + r * 0.15, cy + r * 0.2, r * 0.85)
+    elif cond == "cloudy" or cond == "fog":
+        cloud(cx, cy, r, filled=(cond == "cloudy"))
+        if cond == "fog":
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for i in range(3):
+                yl = cy + r * 0.1 + i * (r * 0.22)
+                p.drawLine(QPointF(cx - r * 0.7, yl), QPointF(cx + r * 0.7, yl))
+    elif cond == "rain":
+        cloud(cx, cy - r * 0.15, r * 0.85, filled=True)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(3):
+            x = cx - r * 0.4 + i * (r * 0.4)
+            p.drawLine(QPointF(x, cy + r * 0.35), QPointF(x - r * 0.12, cy + r * 0.75))
+    elif cond == "snow":
+        cloud(cx, cy - r * 0.15, r * 0.85, filled=True)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(3):
+            x = cx - r * 0.4 + i * (r * 0.4)
+            y = cy + r * 0.55
+            p.drawEllipse(QPointF(x, y), 1.3, 1.3)
+    elif cond == "storm":
+        cloud(cx, cy - r * 0.2, r * 0.85, filled=True)
+        # lightning bolt
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        pts = [QPointF(cx - r * 0.05, cy + r * 0.2),
+               QPointF(cx + r * 0.25, cy + r * 0.2),
+               QPointF(cx - r * 0.05, cy + r * 0.55),
+               QPointF(cx + r * 0.15, cy + r * 0.55),
+               QPointF(cx - r * 0.2, cy + r * 0.85)]
+        for i in range(len(pts) - 1):
+            p.drawLine(pts[i], pts[i + 1])
+    p.restore()
+
+
 class Overlay(QWidget):
     """The calendar on the desktop.
 
@@ -895,6 +983,11 @@ class Overlay(QWidget):
         self._sync_timer.timeout.connect(self._sync_all)
         self._sync_timer.start(self.cfg.get("sync_interval_minutes", 15) * 60 * 1000)
         QTimer.singleShot(2000, self._sync_all)
+        # Weather: fetched in the background, refreshed every half hour.
+        self._weather_timer = QTimer(self)
+        self._weather_timer.timeout.connect(self._refresh_weather)
+        self._weather_timer.start(30 * 60 * 1000)
+        QTimer.singleShot(5000, self._refresh_weather)
         # Follow resolution, scaling, taskbar and monitor changes.
         self._screen_area = QRect(self._screen().availableGeometry())
         self._screen_timer = QTimer(self)
@@ -1098,6 +1191,39 @@ class Overlay(QWidget):
             self.update()
 
     sample_wallpaper = _sample_ink
+
+    def _refresh_weather(self):
+        """Fetch weather in the background and store it for painting."""
+        if not self.cfg.get("show_weather", True):
+            return
+
+        def work():
+            try:
+                from integrations.weather import get_location, get_weather
+                lat = self.cfg.get("weather_lat")
+                lon = self.cfg.get("weather_lon")
+                if lat is None or lon is None:
+                    lat, lon = get_location()
+                    if lat is not None:
+                        self.cfg["weather_lat"] = lat
+                        self.cfg["weather_lon"] = lon
+                        try:
+                            save_config(self.cfg)
+                        except Exception:
+                            pass
+                w = get_weather(lat, lon)
+
+                def apply():
+                    if w is not None:
+                        self.cfg["_weather"] = w
+                    self.update()
+
+                QTimer.singleShot(0, apply)
+            except Exception:
+                pass
+
+        import threading
+        threading.Thread(target=work, daemon=True).start()
 
     def _detach_desktop(self):
         """Put the window back as a normal window above the desktop."""
@@ -1746,9 +1872,12 @@ class Overlay(QWidget):
                 self._draw_clock(p)
             p.end()
             return
+        self._draw_custom_background(p, w, h)
         self._draw_background(p, w, h)
         if self.cfg.get("show_clock", True):
             self._draw_clock(p)
+        if self.cfg.get("show_weather", True):
+            self._draw_weather(p)
         self._draw_calendar(p)
         self._draw_footer(p)
         p.end()
@@ -1765,6 +1894,7 @@ class Overlay(QWidget):
             p.bold = _bold_days(self.cfg)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+            self._draw_custom_background(p, self.width(), self.height())
             self._draw_background(p, self.width(), self.height())
             if self._drag_piece == "title" and self.cfg.get("show_clock", True):
                 self._draw_clock(p)
@@ -1893,6 +2023,28 @@ class Overlay(QWidget):
             p.setPen(QPen(shine, 1))
             p.drawPath(inner)
 
+    def _draw_custom_background(self, p, w, h):
+        """A user-chosen background image, scaled to cover (no black bars)."""
+        cfg = self.cfg
+        path = cfg.get("background_image")
+        if not path or not os.path.exists(path):
+            return
+        if getattr(self, "_bg_path", None) != path:
+            self._bg_path = path
+            self._bg_pixmap = QPixmap(path)
+        pm = getattr(self, "_bg_pixmap", None)
+        if pm is None or pm.isNull():
+            return
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        iw, ih = pm.width(), pm.height()
+        if iw <= 0 or ih <= 0:
+            return
+        scale = max(w / iw, h / ih)
+        dw, dh = iw * scale, ih * scale
+        x = (w - dw) / 2.0
+        y = (h - dh) / 2.0
+        p.drawPixmap(QRectF(x, y, dw, dh), pm, QRectF(0, 0, iw, ih))
+
     def _clock_size(self):
         """Width and height of the clock with its date line."""
         cfg = self.cfg
@@ -1954,6 +2106,35 @@ class Overlay(QWidget):
         p.drawText(QPointF(x + 2, ly), d)
         p.setPen(_ink(cfg, 150))
         p.drawText(QPointF(x + 2 + fm2.horizontalAdvance(d), ly), rest)
+
+    def _draw_weather(self, p):
+        """Small weather badge, drawn just below the clock."""
+        cfg = self.cfg
+        data = cfg.get("_weather")
+        if not isinstance(data, dict):
+            return
+        x, y = self._clamp_clock(*self._clock_offset)
+        cw, ch = self._clock_size()
+        size = 20 if self._full() else 16
+        wy = y + ch + 4
+        wx = x
+        # Keep inside the window.
+        if wy + size > self.height():
+            wy = max(0, y - size - 4)
+        if wx + size + 40 > self.width():
+            wx = max(0, self.width() - size - 44)
+        color = _ink(cfg, 220)
+        style = cfg.get("weather_style", "minimal")
+        _draw_weather_icon(p, QRectF(wx, wy, size, size),
+                           data.get("condition", "cloudy"), style, color)
+        temp = data.get("temp")
+        tstr = (f"{temp:.0f}\u00b0" if isinstance(temp, (int, float)) else "--")
+        f = _body(cfg, 11 if self._full() else 9, QFont.Weight.Medium)
+        p.setFont(f)
+        fm = QFontMetricsF(f)
+        p.setPen(color)
+        p.drawText(QPointF(wx + size + 5, wy + (size + fm.ascent() - fm.descent()) / 2),
+                   tstr)
 
     def _draw_nav(self, p, at_today):
         """Today pill and round arrows, with a hover state."""

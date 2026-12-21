@@ -24,8 +24,13 @@ DEFAULTS = {
     "window_pos": None,          # [x, y] for corner layout
     "opacity": 0.38,             # glass panel strength (0 = fully transparent)
     "calendar_opacity": 1.0,     # the whole calendar: 1 = solid, 0.2 = faint
-    "show_clock": True,
-    "clock_24h": True,           # False -> 12-hour clock
+        "show_clock": True,
+    "clock_24h": True,         # False -> 12-hour clock
+    "show_weather": True,      # weather for the day, auto-enabled on install
+    "weather_style": "minimal",  # minimal | soft | outline
+    "weather_lat": None,
+    "weather_lon": None,
+    "background_image": None,  # path to a custom background image
     "show_next_up": True,         # "Next · in 12 min" line under the calendar
     "remind_minutes": 5,          # tray reminder before timed events (0 = off)
     "headsup_minutes": 30,        # earlier, quieter heads-up (0 = off)
