@@ -2219,14 +2219,16 @@ class Overlay(QWidget):
         p.setPen(QPen(_ink(cfg, 180), 1.4))
         p.drawLine(QPointF(cxr + 2, cyr + 2), QPointF(cxr + 10, cyr + 10))
         p.drawLine(QPointF(cxr + 10, cyr + 2), QPointF(cxr + 2, cyr + 10))
-        # Resize handle at bottom-right.
-        hr = 9
-        hx = int(x + cw - hr - 2)
-        hy = int(y + ch - hr - 2)
-        self._clock_resize_rect = QRect(hx, hy, hr, hr)
-        p.setPen(QPen(_ink(cfg, 180), 1.2))
-        p.setBrush(_alpha(_ink(cfg, 180), 0.25))
-        p.drawRect(QRectF(hx, hy, hr, hr))
+        if self.edit_mode:
+            hr = 9
+            hx = int(x + cw - hr - 2)
+            hy = int(y + ch - hr - 2)
+            self._clock_resize_rect = QRect(hx, hy, hr, hr)
+            p.setPen(QPen(_ink(cfg, 180), 1.2))
+            p.setBrush(_alpha(_ink(cfg, 180), 0.25))
+            p.drawRect(QRectF(hx, hy, hr, hr))
+        else:
+            self._clock_resize_rect = None
 
     def _draw_weather(self, p):
         """Weather card on the top left: icon, temperature and condition."""
@@ -2286,14 +2288,16 @@ class Overlay(QWidget):
         p.setPen(QPen(_ink(cfg, 180), 1.4))
         p.drawLine(QPointF(cxr + 2, cyr + 2), QPointF(cxr + 10, cyr + 10))
         p.drawLine(QPointF(cxr + 10, cyr + 2), QPointF(cxr + 2, cyr + 10))
-        # Resize handle at bottom-right.
-        hr = 9
-        hx = int(x + panel_w - hr - 2)
-        hy = int(y + panel_h - hr - 2)
-        self._weather_resize_rect = QRect(hx, hy, hr, hr)
-        p.setPen(QPen(_ink(cfg, 180), 1.2))
-        p.setBrush(_alpha(_ink(cfg, 180), 0.25))
-        p.drawRect(QRectF(hx, hy, hr, hr))
+        if self.edit_mode:
+            hr = 9
+            hx = int(x + panel_w - hr - 2)
+            hy = int(y + panel_h - hr - 2)
+            self._weather_resize_rect = QRect(hx, hy, hr, hr)
+            p.setPen(QPen(_ink(cfg, 180), 1.2))
+            p.setBrush(_alpha(_ink(cfg, 180), 0.25))
+            p.drawRect(QRectF(hx, hy, hr, hr))
+        else:
+            self._weather_resize_rect = None
 
     def _draw_nav(self, p, at_today):
         """Today pill and round arrows, with a hover state."""
@@ -2370,15 +2374,17 @@ class Overlay(QWidget):
         p.setFont(fy)
         p.setPen(_ink(cfg, 130))
         p.drawText(QPointF(x + fm.horizontalAdvance(title) + 8, base), sub)
-        # Resize handle at bottom-right.
-        w, h = self._title_size()
-        hr = 9
-        hx = int(x + w - hr - 2)
-        hy = int(y + h - hr - 2)
-        self._title_resize_rect = QRect(hx, hy, hr, hr)
-        p.setPen(QPen(_ink(cfg, 180), 1.2))
-        p.setBrush(_alpha(_ink(cfg, 180), 0.25))
-        p.drawRect(QRectF(hx, hy, hr, hr))
+        if self.edit_mode:
+            w, h = self._title_size()
+            hr = 9
+            hx = int(x + w - hr - 2)
+            hy = int(y + h - hr - 2)
+            self._title_resize_rect = QRect(hx, hy, hr, hr)
+            p.setPen(QPen(_ink(cfg, 180), 1.2))
+            p.setBrush(_alpha(_ink(cfg, 180), 0.25))
+            p.drawRect(QRectF(hx, hy, hr, hr))
+        else:
+            self._title_resize_rect = None
 
     def _draw_weekdays(self, p, x0, y, cw, today_col=None):
         cfg = self.cfg

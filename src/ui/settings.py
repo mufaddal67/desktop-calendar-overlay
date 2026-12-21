@@ -345,6 +345,7 @@ class CalendarPreview(QWidget):
         ov.cfg = cfg
         ov.layout_mode = "fullwall" if layout == "fullwall" else "corner"
         ov._clock_offset = ov._clock_offset_for(ov.layout_mode, cfg.get("view", "month"))
+        ov._weather_offset = ov._weather_offset_for(ov.layout_mode, cfg.get("view", "month"))
         ov.now = datetime.datetime.now()
         ov.sync_status = ""
         if self._live_matches():
@@ -352,6 +353,13 @@ class CalendarPreview(QWidget):
             # Same saved clock spots: use where the clock is right now.
             if self.live.cfg.get("clock_positions") == cfg.get("clock_positions"):
                 ov._clock_offset = list(self.live._clock_offset)
+            # Show the same weather badge as on the desktop.
+            if isinstance(self.live.cfg.get("_weather"), dict):
+                ov.cfg["_weather"] = dict(self.live.cfg.get("_weather"))
+            try:
+                ov._weather_offset = list(self.live._weather_offset)
+            except Exception:
+                pass
         ov.resize(rect.width(), rect.height())
         ov._tasks = None
         ov.go_to_today()
