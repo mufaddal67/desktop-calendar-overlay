@@ -7,9 +7,9 @@ import datetime
 import os
 import sys
 
-from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QDate, QPoint, QRect, QRectF, QSize, QTimer, pyqtSignal
 from PyQt6.QtGui import (QColor, QPainter, QPainterPath, QPixmap, QRegion,
-                         QLinearGradient, QRadialGradient, QPen, QFont)
+                         QLinearGradient, QRadialGradient, QPen, QFont, QIcon)
 from PyQt6.QtWidgets import (QApplication, QDialog, QVBoxLayout,
                              QHBoxLayout, QFormLayout, QGroupBox, QLabel,
                              QCheckBox, QComboBox, QLineEdit, QPushButton,
@@ -31,6 +31,8 @@ from ui.theme import (settings_qss, apply_dark_title_bar, DEFAULT_ACCENT,
                       ACCENT, ink_for, current as theme_current)
 from ui.widgets import (Toggle, ColorChip, PresetTile, nav_icon, badge_pixmap,
                         app_icon_pixmap)
+from ui.weather_icons import (STYLES as WEATHER_STYLES, DEFAULT_STYLE,
+                              draw_weather_icon, normal_style)
 from version import __version__
 
 CAL_TYPES = [("iCal link or file (Google, Outlook, iCloud, .ics)", "ics"),
@@ -161,6 +163,8 @@ class CalendarPreview(QWidget):
     you see here is what appears on the desktop.
     """
 
+    weather_ready = pyqtSignal(object)
+
     def __init__(self, parent=None, live=None):
         super().__init__(parent)
         self.cfg = {}
@@ -173,6 +177,10 @@ class CalendarPreview(QWidget):
         self._desk_key = None
         self._pal = None
         self._pal_key = None
+        # Weather fetched here, for when no calendar is running to copy from.
+        self._weather = None
+        self._weather_requested = False
+        self.weather_ready.connect(self._on_weather)
         self.setMinimumSize(300, 360)
         # Tick with the real clock, so the preview never shows a stale time.
         self._clock = QTimer(self)
@@ -181,6 +189,27 @@ class CalendarPreview(QWidget):
 
     def set_config(self, cfg):
         self.cfg = dict(cfg)
+        self.update()
+
+    def fetch_weather(self, locate=False):
+        """Fetch weather for the preview when no calendar is running."""
+        self._weather_requested = True
+        lat, lon = self.cfg.get("weather_lat"), self.cfg.get("weather_lon")
+
+        def work():
+            from integrations.weather import fetch
+            result = fetch(lat, lon, locate)
+            try:
+                self.weather_ready.emit(result)
+            except RuntimeError:
+                pass    # Settings closed meanwhile
+
+        import threading
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_weather(self, result):
+        if isinstance(result[2], dict):
+            self._weather = result[2]
         self.update()
 
     # ---- the desktop behind the widget ----
@@ -348,18 +377,23 @@ class CalendarPreview(QWidget):
         ov._weather_offset = ov._weather_offset_for(ov.layout_mode, cfg.get("view", "month"))
         ov.now = datetime.datetime.now()
         ov.sync_status = ""
+        weather = self._weather
+        if self.live is not None:
+            try:
+                weather = self.live.cfg.get("_weather") or weather
+            except RuntimeError:
+                self.live = None
+        elif cfg.get("show_weather", True) and not self._weather_requested:
+            self.fetch_weather()
+        if isinstance(weather, dict):
+            cfg["_weather"] = weather
         if self._live_matches():
             ov.sync_status = self.live.sync_status or ""
             # Same saved clock spots: use where the clock is right now.
             if self.live.cfg.get("clock_positions") == cfg.get("clock_positions"):
                 ov._clock_offset = list(self.live._clock_offset)
-            # Show the same weather badge as on the desktop.
-            if isinstance(self.live.cfg.get("_weather"), dict):
-                ov.cfg["_weather"] = dict(self.live.cfg.get("_weather"))
-            try:
+            if self.live.cfg.get("weather_pos") == cfg.get("weather_pos"):
                 ov._weather_offset = list(self.live._weather_offset)
-            except Exception:
-                pass
         ov.resize(rect.width(), rect.height())
         ov._tasks = None
         ov.go_to_today()
@@ -744,6 +778,10 @@ class SettingsWindow(QDialog):
         self.load_values()
         self._base = dict(self.cfg)
         self._wire_preview()
+        # Both report on the main thread, after they have stored the result.
+        self.preview.weather_ready.connect(self._weather_done)
+        if self.live is not None:
+            self.live.weather_ready.connect(self._weather_done)
         self.show_page(0)
         self._set_dirty(False)
 
@@ -762,6 +800,8 @@ class SettingsWindow(QDialog):
                 nav.item(i).setIcon(nav_icon(NAV_ICONS[i], t["muted"], t["accent"]))
         for w in self.findChildren(Toggle) + self.findChildren(ColorChip):
             w.update()
+        if hasattr(self, "cb_weather_style"):
+            self._style_icons(dark)
 
     # ---------- pages ----------
     def _add_page(self, builder):
@@ -1046,7 +1086,7 @@ class SettingsWindow(QDialog):
         self.cb_clock_drag = Toggle("Let me drag the clock to a new spot")
         for cb in (self.cb_show_clock, self.cb_clock_24h, self.cb_clock_drag):
             clock.form.addRow(cb)
-        reset = QPushButton("Put the clock and month title back")
+        reset = QPushButton("Put the clock, month title and weather back")
         reset.clicked.connect(self._reset_clock)
         row = QWidget()
         rl = QHBoxLayout(row)
@@ -1103,17 +1143,14 @@ class SettingsWindow(QDialog):
 
         weather = _section("Weather",
                            "The temperature and conditions where the computer "
-                           "is, shown next to the clock. It is on by default.")
+                           "is. In edit mode you can drag it, resize it or "
+                           "close it.")
         self.cb_show_weather = Toggle("Show the weather")
         weather.form.addRow(self.cb_show_weather)
         self.cb_weather_style = QComboBox()
-        self.cb_weather_style.addItem("Minimal lines", "minimal")
-        self.cb_weather_style.addItem("Soft fills", "soft")
-        self.cb_weather_style.addItem("Outline", "outline")
-        self.cb_weather_style.addItem("Filled shapes", "filled")
-        self.cb_weather_style.addItem("Bold strokes", "bold")
-        self.cb_weather_style.addItem("Glass disc", "glass")
-        self.cb_weather_style.addItem("Duotone", "duotone")
+        for value, name in WEATHER_STYLES:
+            self.cb_weather_style.addItem(name, value)
+        self._style_icons(bool(self.cfg.get("dark_mode", False)))
         weather.form.addRow("Style", self.cb_weather_style)
         self.btn_weather_refresh = QPushButton("Refresh location and weather")
         self.btn_weather_refresh.clicked.connect(self._refresh_weather_now)
@@ -1427,21 +1464,48 @@ class SettingsWindow(QDialog):
             "Images (*.png *.jpg *.jpeg *.bmp *.webp)")
         if path:
             self.ed_bg.setText(path)
-            self._set_dirty(True)
+            self._changed()
 
     def _clear_bg(self):
         self.ed_bg.setText("")
-        self._set_dirty(True)
+        self._changed()
 
     def _refresh_weather_now(self):
+        if not self.cb_show_weather.isChecked():
+            self.lbl_state.setText("Turn on Show the weather first")
+            return
         if self.live is not None:
             try:
-                self.live.cfg["weather_lat"] = None
-                self.live.cfg["weather_lon"] = None
-                self.live._refresh_weather()
+                if (not self.live._weather_busy
+                        and not self.live._refresh_weather(locate=True)):
+                    # Switched on here, but not saved yet.
+                    self.lbl_state.setText("Press Apply first")
+                    return
             except RuntimeError:
                 self.live = None
+        if self.live is None:
+            self.preview.fetch_weather(locate=True)
         self.lbl_state.setText("Refreshing...")
+
+    def _weather_done(self, result):
+        """A fetch finished: say how it went, if the button asked for it."""
+        self.preview.update()
+        if self.lbl_state.text() == "Refreshing...":
+            self.lbl_state.setText("Weather updated" if isinstance(result[2], dict)
+                                   else "Could not reach the weather service")
+
+    def _style_icons(self, dark=False):
+        """Show each weather style as a small picture in its menu."""
+        ink = QColor("#f5f7fb" if dark else "#14161b")
+        self.cb_weather_style.setIconSize(QSize(22, 22))
+        for i in range(self.cb_weather_style.count()):
+            pm = QPixmap(66, 66)
+            pm.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pm)
+            draw_weather_icon(p, QRectF(0, 0, 66, 66), "partly",
+                              self.cb_weather_style.itemData(i), ink, dark=dark)
+            p.end()
+            self.cb_weather_style.setItemIcon(i, QIcon(pm))
 
     def load_values(self):
         self._loading = True
@@ -1450,7 +1514,8 @@ class SettingsWindow(QDialog):
             self.cb_show_clock.setChecked(bool(c.get("show_clock", True)))
             self.cb_clock_24h.setChecked(bool(c.get("clock_24h", True)))
             self.cb_show_weather.setChecked(bool(c.get("show_weather", True)))
-            idx = self.cb_weather_style.findData(c.get("weather_style", "minimal"))
+            idx = self.cb_weather_style.findData(
+                normal_style(c.get("weather_style")))
             self.cb_weather_style.setCurrentIndex(max(0, idx))
             self.cb_next_up.setChecked(bool(c.get("show_next_up", True)))
             self.spin_remind.setValue(int(c.get("remind_minutes", 5) or 0))
@@ -1955,9 +2020,12 @@ class SettingsWindow(QDialog):
         self.cfg["clock_pos"] = None
         self.cfg["clock_positions"] = {}
         self.cfg["title_positions"] = {}
+        self.cfg["weather_pos"] = None
+        for key in ("clock_scale", "title_scale", "weather_scale"):
+            self.cfg[key] = 1.0
         self._apply(quiet=True)
         self._update_preview()
-        self.lbl_state.setText("Clock and month title moved back")
+        self.lbl_state.setText("Clock, month title and weather moved back")
 
     def _reset_layout(self):
         self.cfg["window_pos"] = None
@@ -1971,7 +2039,7 @@ class SettingsWindow(QDialog):
         c["show_clock"] = self.cb_show_clock.isChecked()
         c["clock_24h"] = self.cb_clock_24h.isChecked()
         c["show_weather"] = self.cb_show_weather.isChecked()
-        c["weather_style"] = self.cb_weather_style.currentData() or "minimal"
+        c["weather_style"] = self.cb_weather_style.currentData() or DEFAULT_STYLE
         c["show_next_up"] = self.cb_next_up.isChecked()
         c["remind_minutes"] = int(self.spin_remind.value())
         c["headsup_minutes"] = int(self.spin_headsup.value())

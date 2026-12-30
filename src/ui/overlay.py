@@ -21,8 +21,10 @@ from integrations.google_calendar import is_available as g_ok, fetch_events as g
 from integrations.ical import parse_ics
 from integrations.apple_calendar import fetch_events as apple_fetch
 from ui.theme import settings_qss
+from ui.weather_icons import draw_weather_icon
 
 CARD_RADIUS = 24
+CLOCK_RIGHT = 99999     # clock x that means "at the right"
 
 LIGHT_INK = "#f5f7fb"
 DARK_INK = "#14161b"
@@ -805,100 +807,6 @@ def time_label(hhmm, cfg):
     return at.strftime("%I:%M %p").lstrip("0").replace("AM", "am").replace("PM", "pm")
 
 
-def _draw_weather_icon(p, rect, condition, style, color):
-    """A small minimalist weather icon, in one of a few styles."""
-    p.save()
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    cx = rect.center().x()
-    cy = rect.center().y()
-    r = min(rect.width(), rect.height()) / 2.0 - 1.0
-    soft = style in ("soft", "filled", "duotone")
-    outline = (style == "outline")
-    bold = (style == "bold")
-    glass = (style == "glass")
-    pen_w = 2.4 if bold else (1.6 if style == "minimal" else 2.0)
-    pen = QPen(color, pen_w)
-    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-    p.setPen(pen)
-    if glass:
-        p.setBrush(_alpha(color, 0.10))
-        p.drawEllipse(QPointF(cx, cy), r, r)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-    if soft:
-        p.setBrush(_alpha(color, 0.22))
-    else:
-        p.setBrush(Qt.BrushStyle.NoBrush)
-
-    def sun(cx, cy, rr, rays=True):
-        if soft:
-            p.setBrush(_alpha(color, 0.35))
-        p.drawEllipse(QPointF(cx, cy), rr * 0.42, rr * 0.42)
-        if rays:
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            for i in range(8):
-                import math
-                a = i * (math.pi / 4)
-                x1 = cx + math.cos(a) * rr * 0.62
-                y1 = cy + math.sin(a) * rr * 0.62
-                x2 = cx + math.cos(a) * rr * 0.95
-                y2 = cy + math.sin(a) * rr * 0.95
-                p.drawLine(QPointF(x1, y1), QPointF(x2, y2))
-
-    def cloud(cx, cy, rr, filled=False):
-        # Three overlapping circles forming a cloud.
-        rr2 = rr * 0.45
-        centers = ((cx - rr * 0.35, cy), (cx, cy - rr * 0.12), (cx + rr * 0.35, cy))
-        path = QPainterPath()
-        for (ccx, ccy) in centers:
-            path.addEllipse(QPointF(ccx, ccy), rr2, rr2 * 0.85)
-        if soft or filled:
-            p.setBrush(_alpha(color, 0.28 if soft else 0.18))
-        else:
-            p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(path)
-
-    cond = condition or "cloudy"
-    if cond == "clear":
-        sun(cx, cy, r)
-    elif cond == "partly":
-        sun(cx - r * 0.25, cy - r * 0.25, r * 0.75)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        cloud(cx + r * 0.15, cy + r * 0.2, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
-    elif cond == "cloudy" or cond == "fog":
-        cloud(cx, cy, r, filled=(style in ("soft", "filled", "duotone")))
-        if cond == "fog":
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            for i in range(3):
-                yl = cy + r * 0.1 + i * (r * 0.22)
-                p.drawLine(QPointF(cx - r * 0.7, yl), QPointF(cx + r * 0.7, yl))
-    elif cond == "rain":
-        cloud(cx, cy - r * 0.15, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for i in range(3):
-            x = cx - r * 0.4 + i * (r * 0.4)
-            p.drawLine(QPointF(x, cy + r * 0.35), QPointF(x - r * 0.12, cy + r * 0.75))
-    elif cond == "snow":
-        cloud(cx, cy - r * 0.15, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for i in range(3):
-            x = cx - r * 0.4 + i * (r * 0.4)
-            y = cy + r * 0.55
-            p.drawEllipse(QPointF(x, y), 1.3, 1.3)
-    elif cond == "storm":
-        cloud(cx, cy - r * 0.2, r * 0.85, filled=(style in ("soft", "filled", "duotone")))
-        # lightning bolt
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        pts = [QPointF(cx - r * 0.05, cy + r * 0.2),
-               QPointF(cx + r * 0.25, cy + r * 0.2),
-               QPointF(cx - r * 0.05, cy + r * 0.55),
-               QPointF(cx + r * 0.15, cy + r * 0.55),
-               QPointF(cx - r * 0.2, cy + r * 0.85)]
-        for i in range(len(pts) - 1):
-            p.drawLine(pts[i], pts[i + 1])
-    p.restore()
-
-
 class Overlay(QWidget):
     """The calendar on the desktop.
 
@@ -918,6 +826,9 @@ class Overlay(QWidget):
         self.edit_mode = False
         self.edit_mode_callback = None
         self.layout_callback = None
+        # Called when the calendar itself changed a setting (dragged, resized
+        # or closed something), so the tray and Settings can follow.
+        self.settings_callback = None
         self.desktop_mode = desktop_mode
         self.layout_mode = self.cfg.get("layout", "corner")
         self.status_callback = None
@@ -929,6 +840,8 @@ class Overlay(QWidget):
         self._weather_offset = self._weather_offset_for(
             self.layout_mode, self.cfg.get("view", "month"))
         self._weather_card_rect = None
+        self._weather_busy = False
+        self._weather_failed = False
         self._weather_close_rect = None
         self._clock_close_rect = None
         self._clock_resize_rect = None
@@ -1011,7 +924,11 @@ class Overlay(QWidget):
         self._weather_timer = QTimer(self)
         self._weather_timer.timeout.connect(self._refresh_weather)
         self._weather_timer.start(30 * 60 * 1000)
-        QTimer.singleShot(5000, self._refresh_weather)
+        # At sign-in the network is often not up yet: try again soon.
+        self._weather_retry = QTimer(self)
+        self._weather_retry.setSingleShot(True)
+        self._weather_retry.timeout.connect(self._refresh_weather)
+        QTimer.singleShot(3000, self._refresh_weather)
         # Follow resolution, scaling, taskbar and monitor changes.
         self._screen_area = QRect(self._screen().availableGeometry())
         self._screen_timer = QTimer(self)
@@ -1141,16 +1058,22 @@ class Overlay(QWidget):
         except Exception:
             return
         hwnd = int(self.winId())
-        if (self.layout_mode == "fullwall" and self.cfg.get("keep_icons_on_top")
-                and not self.edit_mode):
-            if not is_on_desktop_layer(hwnd):
-                parent_to_desktop(hwnd)
-            else:
-                keep_on_wallpaper(hwnd)
-            return
-        if is_on_desktop_layer(hwnd):
-            detach_from_desktop(hwnd)
-        keep_at_bottom(hwnd)
+        try:
+            if (self.layout_mode == "fullwall" and self.cfg.get("keep_icons_on_top")
+                    and not self.edit_mode):
+                if not is_on_desktop_layer(hwnd):
+                    parent_to_desktop(hwnd)
+                else:
+                    keep_on_wallpaper(hwnd)
+                return
+            if is_on_desktop_layer(hwnd):
+                detach_from_desktop(hwnd)
+            keep_at_bottom(hwnd)
+        except Exception:
+            try:
+                keep_at_bottom(hwnd)
+            except Exception:
+                pass
 
     def _apply_layout(self, initial=False):
         mode = self.layout_mode
@@ -1216,41 +1139,63 @@ class Overlay(QWidget):
 
     sample_wallpaper = _sample_ink
 
-    def _on_weather_ready(self, w):
+    def _on_weather_ready(self, result):
         """Apply weather fetched on a background thread (runs on main thread)."""
-        if isinstance(w, dict):
-            self.cfg["_weather"] = w
+        self._weather_busy = False
+        lat, lon, data = result
+        if lat is not None and (lat, lon) != (self.cfg.get("weather_lat"),
+                                              self.cfg.get("weather_lon")):
+            self.cfg["weather_lat"], self.cfg["weather_lon"] = lat, lon
+            self._save_own_change()
+        self._weather_failed = not isinstance(data, dict)
+        if self._weather_failed:
+            self._weather_retry.start(60 * 1000)
+        else:
+            self.cfg["_weather"] = data
+            self._weather_retry.stop()
         self.update()
 
-    def _refresh_weather(self):
-        """Fetch weather in the background and store it for painting."""
-        if not self.cfg.get("show_weather", True):
-            return
+    def _refresh_weather(self, locate=False):
+        """Fetch weather in the background and store it for painting.
+
+        locate=True looks up where the computer is again. The worker only
+        talks to the network; settings are changed on the main thread.
+        Returns False when a fetch is already running or weather is off.
+        """
+        if (self.preview or self._weather_busy
+                or not self.cfg.get("show_weather", True)):
+            return False
+        self._weather_busy = True
+        lat, lon = self.cfg.get("weather_lat"), self.cfg.get("weather_lon")
 
         def work():
+            from integrations.weather import fetch
+            result = fetch(lat, lon, locate)
             try:
-                from integrations.weather import get_location, get_weather
-                lat = self.cfg.get("weather_lat")
-                lon = self.cfg.get("weather_lon")
-                if lat is None or lon is None:
-                    lat, lon = get_location()
-                    if lat is not None:
-                        self.cfg["weather_lat"] = lat
-                        self.cfg["weather_lon"] = lon
-                        try:
-                            save_config(self.cfg)
-                        except Exception:
-                            pass
-                w = get_weather(lat, lon)
-                try:
-                    self.weather_ready.emit(w)
-                except Exception:
-                    pass
-            except Exception:
-                pass
+                self.weather_ready.emit(result)
+            except RuntimeError:
+                pass    # the app closed meanwhile
 
         import threading
         threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def _weather_wanted(self):
+        """Weather was just switched on: do not wait for the next half hour."""
+        if not self.preview and not isinstance(self.cfg.get("_weather"), dict):
+            self._refresh_weather()
+
+    def _save_own_change(self):
+        """Save a change made on the calendar itself and tell the others."""
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        if self.settings_callback is not None:
+            try:
+                self.settings_callback()
+            except Exception:
+                pass
 
     def _detach_desktop(self):
         """Put the window back as a normal window above the desktop."""
@@ -1285,9 +1230,9 @@ class Overlay(QWidget):
                 return [int(legacy[0]), int(legacy[1])]
             except (TypeError, ValueError):
                 pass
-                # Default: time and date on the top right.
+        # Default: time and date on the top right.
         pad = 56 if layout == "fullwall" else 26
-        return [99999, pad - 4]
+        return [CLOCK_RIGHT, pad - 4]
 
     def _weather_offset_for(self, layout, view=None):
         """Top-left home for the weather card, unless dragged elsewhere."""
@@ -1345,6 +1290,7 @@ class Overlay(QWidget):
                 pass
         if self.layout_mode != "tray":
             self.apply_opacity()
+        self._weather_wanted()
         QTimer.singleShot(250, self._sample_ink)
         for _ms in (900, 2500):
             QTimer.singleShot(_ms, self._ensure_visible)
@@ -1478,32 +1424,40 @@ class Overlay(QWidget):
 
     def set_edit_mode(self, on):
         self.edit_mode = bool(on)
-        if self.layout_mode == "fullwall":
-            if on:
-                # Editable: take the calendar off the wallpaper layer so it sits
-                # above the desktop icons and takes clicks on its days.
-                self._detach_desktop()
-                self._update_input()
-                self.setWindowOpacity(self._full_opacity())
-                # It stays behind other apps: edits happen only where the
-                # calendar itself can be seen and clicked.
-                self._drop_to_bottom()
+        try:
+            if self.layout_mode == "fullwall":
+                if on:
+                    self._detach_desktop()
+                    self._update_input()
+                    self.setWindowOpacity(self._full_opacity())
+                    self._drop_to_bottom()
+                else:
+                    self._update_input()
+                    self.setWindowOpacity(self._target_opacity())
+                    if self.cfg.get("keep_icons_on_top"):
+                        self._settle_layer()
             else:
-                # View only: let clicks reach the desktop icons behind it, and
-                # make it a little more see-through so they show. In icon mode
-                # the calendar goes back on the wallpaper layer, under the icons.
                 self._update_input()
-                self.setWindowOpacity(self._target_opacity())
-                if self.cfg.get("keep_icons_on_top"):
-                    self._settle_layer()
-        else:
-            # Corner: like the full wall, clicks pass through in view-only.
-            # Tray pop-up: always takes clicks.
-            self._update_input()
-            if not (self._anim is not None
-                    and self._anim.state() == self._anim.State.Running):
-                self.setWindowOpacity(self._target_opacity())
-        self._mac_level()
+                if not (self._anim is not None
+                        and self._anim.state() == self._anim.State.Running):
+                    self.setWindowOpacity(self._target_opacity())
+        except Exception:
+            pass
+        try:
+            self._mac_level()
+        except Exception:
+            pass
+        # Never let edit mode hide the overlay: if a native stacking call took
+        # it off screen, bring it back as a normal window.
+        if (self.layout_mode != "tray" and not self.isVisible()
+                and not self._user_hidden and not self.preview):
+            try:
+                self.showNormal()
+            except Exception:
+                try:
+                    self.show()
+                except Exception:
+                    pass
         if self.edit_mode_callback is not None:
             try:
                 self.edit_mode_callback(self.edit_mode)
@@ -1694,6 +1648,7 @@ class Overlay(QWidget):
             self._tasks = None
             self._sync_retries = 0
             QTimer.singleShot(12000, self._sync_all)
+            QTimer.singleShot(12000, self._refresh_weather)
             try:
                 self._sync_timer.start()
             except Exception:
@@ -1938,7 +1893,7 @@ class Overlay(QWidget):
             p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
             self._draw_custom_background(p, self.width(), self.height())
             self._draw_background(p, self.width(), self.height())
-            if self._drag_piece == "title" and self.cfg.get("show_clock", True):
+            if self._drag_piece != "clock" and self.cfg.get("show_clock", True):
                 self._draw_clock(p)
             if self._drag_piece != "weather" and self.cfg.get("show_weather", True):
                 self._draw_weather(p)
@@ -2124,6 +2079,9 @@ class Overlay(QWidget):
     def _clamp_clock(self, x, y):
         """Keep every edge of the clock inside the calendar, so on screen."""
         cw, ch = self._clock_size()
+        if int(x) >= CLOCK_RIGHT:
+            # Never moved: top right, in line with the edge of the month.
+            x = self.width() - cw - (56 if self._full() else 26)
         x = max(0, min(int(x), self.width() - cw))
         y = max(0, min(int(y), self.height() - ch))
         return [x, y]
@@ -2149,7 +2107,8 @@ class Overlay(QWidget):
             rect = QRect(int(x), int(y), w, h)
             self._resize_start_scale = self._title_scale()
         self._resize_start_rect = QRect(rect)
-        diag = (rect.width() ** 2 + rect.height() ** 2) ** 0.5
+        # Measured to the cursor, so the piece does not jump on the press.
+        diag = ((pos.x() - rect.x()) ** 2 + (pos.y() - rect.y()) ** 2) ** 0.5
         self._resize_start_diag = diag if diag > 1 else 1.0
         self._resize_start_pos = pos
 
@@ -2213,91 +2172,96 @@ class Overlay(QWidget):
         p.setPen(_ink(cfg, 150))
         p.drawText(QPointF(x + 2 + fm2.horizontalAdvance(d), ly), rest)
         cw, ch = self._clock_size()
-        cxr = int(x + cw - 14)
-        cyr = int(y + 2)
-        self._clock_close_rect = QRect(cxr, cyr, 12, 12)
-        p.setPen(QPen(_ink(cfg, 180), 1.4))
-        p.drawLine(QPointF(cxr + 2, cyr + 2), QPointF(cxr + 10, cyr + 10))
-        p.drawLine(QPointF(cxr + 10, cyr + 2), QPointF(cxr + 2, cyr + 10))
-        if self.edit_mode:
-            hr = 9
-            hx = int(x + cw - hr - 2)
-            hy = int(y + ch - hr - 2)
-            self._clock_resize_rect = QRect(hx, hy, hr, hr)
-            p.setPen(QPen(_ink(cfg, 180), 1.2))
-            p.setBrush(_alpha(_ink(cfg, 180), 0.25))
-            p.drawRect(QRectF(hx, hy, hr, hr))
-        else:
-            self._clock_resize_rect = None
+        self._clock_close_rect, self._clock_resize_rect = \
+            self._draw_handles(p, x, y, cw, ch)
+
+    def _draw_handles(self, p, x, y, w, h, close=True):
+        """Edit mode: a close (X) and a resize handle beside a piece.
+
+        They sit just outside its right edge, so they never cover the text,
+        and move inside only at the edge of the calendar. In view-only the
+        calendar lets clicks through, so there is nothing to show. Returns
+        (close rect, resize rect).
+        """
+        if not self.edit_mode:
+            return None, None
+        size = 14
+        hx = min(x + w + 4, self.width() - size - 2)
+        ring = QPen(_ink(self.cfg, 200), 1.6)
+        ring.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(ring)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        close_r = None
+        if close:
+            close_r = QRectF(hx, y, size, size)
+            c = close_r.adjusted(3, 3, -3, -3)
+            p.drawLine(c.topLeft(), c.bottomRight())
+            p.drawLine(c.topRight(), c.bottomLeft())
+        size_r = QRectF(hx, max(y + h - size, y + size + 6 if close else y),
+                        size, size)
+        c = size_r.adjusted(2, 2, -3, -3)
+        p.drawPolyline([c.topRight(), c.bottomRight(), c.bottomLeft()])
+        return close_r, size_r
 
     def _draw_weather(self, p):
         """Weather card on the top left: icon, temperature and condition."""
         cfg = self.cfg
         data = cfg.get("_weather")
-        if not isinstance(data, dict):
-            return
+        waiting = not isinstance(data, dict)
+        if waiting:
+            data = {}
         full = self._full()
         sc = self._weather_scale()
-        icon_size = int((44 if full else 34) * sc)
-        temp_size = int((30 if full else 24) * sc)
-        cond_size = int((11 if full else 9) * sc)
-        x, y = self._clamp_weather(*self._weather_offset)
-        color = _ink(cfg, 220)
-        style = cfg.get("weather_style", "minimal")
-        condition = data.get("condition", "cloudy")
+        icon_size = int((54 if full else 42) * sc)
+        temp_size = max(1, int((30 if full else 24) * sc))
+        cond_size = max(1, int((11 if full else 9) * sc))
+        condition = data.get("condition") or "cloudy"
         temp = data.get("temp")
         tstr = (f"{temp:.0f}\u00b0" if isinstance(temp, (int, float)) else "--")
-        labels = {"clear": "Clear", "partly": "Partly cloudy",
-                  "cloudy": "Cloudy", "fog": "Fog", "rain": "Rain",
-                  "snow": "Snow", "storm": "Storm"}
-        clabel = labels.get(condition, condition.title())
+        if tstr == "-0\u00b0":
+            tstr = "0\u00b0"
+        if waiting:
+            clabel = "No connection" if self._weather_failed else "Loading"
+        else:
+            clabel = {"clear": "Clear", "partly": "Partly cloudy",
+                      "cloudy": "Cloudy", "fog": "Fog", "rain": "Rain",
+                      "snow": "Snow", "storm": "Storm"}.get(
+                          condition, str(condition).title())
 
-        ftemp = _body(cfg, temp_size, QFont.Weight.Medium)
+        ftemp = _body(cfg, temp_size, QFont.Weight.Bold)
         fmtemp = QFontMetricsF(ftemp)
-        fcond = _body(cfg, cond_size, QFont.Weight.Normal)
+        fcond = _body(cfg, cond_size, QFont.Weight.DemiBold)
         fmcond = QFontMetricsF(fcond)
+        gap = max(6, int(12 * sc))
         text_w = max(fmtemp.horizontalAdvance(tstr),
                      fmcond.horizontalAdvance(clabel))
-        panel_w = icon_size + 12 + int(text_w) + 16
-        panel_h = max(icon_size + 16,
-                      int(fmtemp.height() + fmcond.height() + 12))
+        text_h = fmtemp.height() + fmcond.height()
+        panel_w = icon_size + gap + int(text_w) + 4
+        panel_h = int(max(icon_size, text_h)) + 4
+        # Size first: the place is clamped with it.
         self._weather_card_size = (panel_w, panel_h)
+        x, y = self._clamp_weather(*self._weather_offset)
         self._weather_card_rect = QRect(int(x), int(y), panel_w, panel_h)
 
-        rect = QRectF(x, y, panel_w, panel_h)
-        # No tinted panel: keep the weather card transparent so it matches
-        # the rest of the calendar.
-
-        ix = x + 8
-        iy = y + (panel_h - icon_size) / 2.0
-        _draw_weather_icon(p, QRectF(ix, iy, icon_size, icon_size),
-                           condition, style, color)
-        tx = ix + icon_size + 8
-        ty = y + (panel_h - (fmtemp.height() + fmcond.height() + 4)) / 2.0
+        ink = _ink(cfg, 250)
+        p.save()
+        if waiting:
+            p.setOpacity(p.opacity() * 0.55)
+        draw_weather_icon(p, QRectF(x, y + (panel_h - icon_size) / 2.0,
+                                    icon_size, icon_size),
+                          condition, cfg.get("weather_style"), ink,
+                          dark=_surface_dark(cfg), night=bool(data.get("night")))
+        tx = x + icon_size + gap
+        ty = y + (panel_h - text_h) / 2.0
         p.setFont(ftemp)
-        p.setPen(color)
+        p.setPen(ink)
         p.drawText(QPointF(tx, ty + fmtemp.ascent()), tstr)
         p.setFont(fcond)
-        p.setPen(_ink(cfg, 150))
-        p.drawText(QPointF(tx, ty + fmtemp.height() + 2 + fmcond.ascent()),
-                   clabel)
-        # Close (X) button on the top-right of the card.
-        cxr = int(x + panel_w - 16)
-        cyr = int(y + 4)
-        self._weather_close_rect = QRect(cxr, cyr, 12, 12)
-        p.setPen(QPen(_ink(cfg, 180), 1.4))
-        p.drawLine(QPointF(cxr + 2, cyr + 2), QPointF(cxr + 10, cyr + 10))
-        p.drawLine(QPointF(cxr + 10, cyr + 2), QPointF(cxr + 2, cyr + 10))
-        if self.edit_mode:
-            hr = 9
-            hx = int(x + panel_w - hr - 2)
-            hy = int(y + panel_h - hr - 2)
-            self._weather_resize_rect = QRect(hx, hy, hr, hr)
-            p.setPen(QPen(_ink(cfg, 180), 1.2))
-            p.setBrush(_alpha(_ink(cfg, 180), 0.25))
-            p.drawRect(QRectF(hx, hy, hr, hr))
-        else:
-            self._weather_resize_rect = None
+        p.setPen(_ink(cfg, 190))
+        p.drawText(QPointF(tx, ty + fmtemp.height() + fmcond.ascent()), clabel)
+        p.restore()
+        self._weather_close_rect, self._weather_resize_rect = \
+            self._draw_handles(p, x, y, panel_w, panel_h)
 
     def _draw_nav(self, p, at_today):
         """Today pill and round arrows, with a hover state."""
@@ -2374,17 +2338,8 @@ class Overlay(QWidget):
         p.setFont(fy)
         p.setPen(_ink(cfg, 130))
         p.drawText(QPointF(x + fm.horizontalAdvance(title) + 8, base), sub)
-        if self.edit_mode:
-            w, h = self._title_size()
-            hr = 9
-            hx = int(x + w - hr - 2)
-            hy = int(y + h - hr - 2)
-            self._title_resize_rect = QRect(hx, hy, hr, hr)
-            p.setPen(QPen(_ink(cfg, 180), 1.2))
-            p.setBrush(_alpha(_ink(cfg, 180), 0.25))
-            p.drawRect(QRectF(hx, hy, hr, hr))
-        else:
-            self._title_resize_rect = None
+        w, h = self._title_size()
+        _, self._title_resize_rect = self._draw_handles(p, x, y, w, h, close=False)
 
     def _draw_weekdays(self, p, x0, y, cw, today_col=None):
         cfg = self.cfg
@@ -2871,18 +2826,19 @@ class Overlay(QWidget):
         sr = getattr(self, "_sync_rect", None)
         if sr is not None and sr.adjusted(-3, -3, 3, 3).contains(pt):
             return "sync"
-        cr = getattr(self, "_clock_close_rect", None)
-        if cr is not None and cr.adjusted(-4, -4, 4, 4).contains(pt):
-            return "hide_clock"
-        wr = getattr(self, "_weather_close_rect", None)
-        if wr is not None and wr.adjusted(-4, -4, 4, 4).contains(pt):
-            return "hide_weather"
-        for piece, rect_attr in (("clock", "_clock_resize_rect"),
-                                 ("weather", "_weather_resize_rect"),
-                                 ("title", "_title_resize_rect")):
-            rr = getattr(self, rect_attr, None)
-            if rr is not None and rr.adjusted(-4, -4, 4, 4).contains(pt):
-                return "resize_" + piece
+        if self.edit_mode:
+            # Hit rects are kept as floats: QRect.contains() takes no QPointF,
+            # and that error closed the app on every mouse move.
+            shown = {"clock": self.cfg.get("show_clock", True),
+                     "weather": self.cfg.get("show_weather", True), "title": True}
+            for piece, on in shown.items():
+                if not on:
+                    continue
+                for action, name in (("hide_", "_close_rect"),
+                                     ("resize_", "_resize_rect")):
+                    r = getattr(self, "_" + piece + name, None)
+                    if r is not None and QRectF(r).adjusted(-3, -3, 3, 3).contains(pt):
+                        return action + piece
         nr = getattr(self, "_next_rect", None)
         if nr and nr[0].adjusted(-4, -4, 4, 4).contains(pt):
             return "join"
@@ -2926,12 +2882,12 @@ class Overlay(QWidget):
             return
         if button == "hide_clock":
             self.cfg["show_clock"] = False
-            save_config(self.cfg)
+            self._save_own_change()
             self.update()
             return
         if button == "hide_weather":
             self.cfg["show_weather"] = False
-            save_config(self.cfg)
+            self._save_own_change()
             self.update()
             return
         if button and button.startswith("resize_"):
@@ -2962,11 +2918,9 @@ class Overlay(QWidget):
                 self._clock_guide = None
                 return
         if self.cfg.get("clock_draggable", True) and self.cfg.get("show_clock", True):
-            cx, cy = self._clamp_clock(*self._clock_offset)
-            f = _font(self.cfg, 56 if self._full() else 48, QFont.Weight.Light)
-            fm = QFontMetricsF(f)
-            if cx <= pos.x() <= cx + fm.horizontalAdvance("00:00") + 20 and \
-                    cy <= pos.y() <= cy + fm.height() + 26:
+            box = self._clock_rect()
+            cx, cy = box.x(), box.y()
+            if QRectF(box).adjusted(-4, -4, 4, 4).contains(QPointF(pos)):
                 self._drag_piece = "clock"
                 self._dragging_clock = True
                 self._clock_drag_start = pos - QPoint(cx, cy)
@@ -3129,7 +3083,7 @@ class Overlay(QWidget):
             self._clock_snap = snap
             self._clock_guide = guide
             # Saved once on release; here only the moved area is redrawn.
-            dirty = before.united(self._piece_rect()).adjusted(-12, -12, 12, 12)
+            dirty = before.united(self._piece_rect()).adjusted(-24, -24, 24, 24)
             for g in (old_guide, guide):
                 if g is not None:
                     dirty = dirty.united(g.adjusted(-80, -60, 80, 60))
@@ -3169,7 +3123,7 @@ class Overlay(QWidget):
 
     def mouseReleaseEvent(self, event):
         if self._resizing_piece:
-            save_config(self.cfg)
+            self._save_own_change()
             self._resizing_piece = None
             self._resize_start_rect = None
             self.update()
@@ -3183,7 +3137,7 @@ class Overlay(QWidget):
                 positions = self.cfg.setdefault("clock_positions", {})
                 positions[self._clock_key()] = list(self._clock_offset)
                 self.cfg["clock_pos"] = list(self._clock_offset)
-            save_config(self.cfg)
+            self._save_own_change()
             self._drag_piece = None
             self._drag_cache = None
             self._clock_snap = None
@@ -3195,7 +3149,7 @@ class Overlay(QWidget):
             self._snap_window()
             self._clamp_to_screen()
             self.cfg["window_pos"] = [self.x(), self.y()]
-            save_config(self.cfg)
+            self._save_own_change()
         elif self._press_pos is not None:
             self._handle_day_click(self._press_pos)
         self._press_pos = None
@@ -3289,6 +3243,7 @@ class Overlay(QWidget):
         self._tasks = None
         if self.layout_mode != "tray" or self.isVisible():
             self.apply_opacity()
+        self._weather_wanted()
         QTimer.singleShot(0, self._sample_ink)
         self.update()
 

@@ -94,6 +94,7 @@ class TrayController(QObject):
         overlay.status_callback = lambda text: self._tooltip(text)
         overlay.edit_mode_callback = lambda on: (self.sync_menu(), self._tooltip())
         overlay.layout_callback = lambda mode: self.sync_menu()
+        overlay.settings_callback = lambda: (self.sync_menu(), self._notify_settings())
         self._tooltip()
         self.sync_menu()
         self._on_message = None
@@ -297,6 +298,10 @@ class TrayController(QObject):
             lambda: self.change(clock_24h=not self.ov.cfg.get("clock_24h", True)),
             checkable=True)
         m.addMenu(clock)
+        self.act_weather = self._action(
+            m, "Show weather",
+            lambda: self.change(show_weather=not self.ov.cfg.get("show_weather", True)),
+            checkable=True)
         self.act_match = self._action(
             m, "Match colours to wallpaper",
             lambda: self.change(auto_accent=not self.ov.cfg.get("auto_accent", True),
@@ -345,6 +350,7 @@ class TrayController(QObject):
         for value, act in self.font_acts.items():
             act.setChecked(value == font)
         self.act_clock.setChecked(bool(cfg.get("show_clock", True)))
+        self.act_weather.setChecked(bool(cfg.get("show_weather", True)))
         self.act_24h.setChecked(bool(cfg.get("clock_24h", True)))
         self.act_match.setChecked(bool(cfg.get("auto_accent", True)))
         self.act_desktop.setChecked(bool(cfg.get("desktop_only", True)))

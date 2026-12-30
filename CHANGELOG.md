@@ -3,6 +3,31 @@
 Every release gets a short list of what changed. The build workflow copies the
 section that matches the tag into the release page on GitHub.
 
+## 1.6.16
+
+- Fixed the app closing by itself: since the close (X) buttons came in 1.6.12,
+  any mouse move or click on the calendar in edit mode hit an error that shut
+  the app down. With edit mode off, the same error stopped Sync now, Today
+  and the month arrows from working.
+- An unexpected error is now written to the log and the calendar keeps
+  running, instead of the whole app closing.
+- New weather icons: bold, solid shapes that read at a small size. Four
+  styles (Solid, Two-tone, Colour, Bold outline); Solid is the default. Clear
+  nights show a moon.
+- Weather retries after a minute when there is no connection, updates after
+  sleep, loads at once when switched on, and works behind antivirus or
+  company networks that check secure traffic.
+- The close and resize handles show only in edit mode, where they work, and
+  sit beside the text instead of on top of it.
+- The clock no longer disappears while you drag the weather, a resized clock
+  can be grabbed anywhere, and resizing starts without a jump.
+- The clock keeps a margin from the right edge in its default place.
+- Moving, resizing or closing something on the calendar while Settings is
+  open is no longer undone when you press Save.
+- Settings: Refresh location and weather works and says how it went, a new
+  background image shows in the preview at once, and "Put back" also resets
+  the weather and the sizes. The tray menu has a Show weather switch.
+
 ## 1.6.6
 
 - Fixed the calendar staying in front of other apps (after Show calendar,

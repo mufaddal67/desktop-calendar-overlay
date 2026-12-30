@@ -29,10 +29,10 @@ DEFAULTS = {
     "window_pos": None,          # [x, y] for corner layout
     "opacity": 0.38,             # glass panel strength (0 = fully transparent)
     "calendar_opacity": 1.0,     # the whole calendar: 1 = solid, 0.2 = faint
-        "show_clock": True,
+    "show_clock": True,
     "clock_24h": True,         # False -> 12-hour clock
     "show_weather": True,      # weather for the day, auto-enabled on install
-    "weather_style": "minimal",  # minimal | soft | outline
+    "weather_style": "solid",  # solid | duotone | color | line
     "weather_lat": None,
     "weather_lon": None,
     "background_image": None,  # path to a custom background image

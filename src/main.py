@@ -142,6 +142,20 @@ def _start_diagnostics():
         _start_diagnostics._fh = fh
     except Exception:
         fh = None
+
+    def on_error(kind, value, tb):
+        """PyQt closes the whole app on any error in a mouse, paint or timer
+        handler unless a hook is set. Log it and keep the calendar running."""
+        import traceback
+        text = "".join(traceback.format_exception(kind, value, tb))
+        if len(_problems) < 200:    # a paint error can repeat on every draw
+            _problems.append(text)
+            try:
+                (fh or sys.stderr).write("error: " + text)
+            except Exception:
+                pass
+
+    sys.excepthook = on_error
     try:
         from PyQt6.QtCore import qInstallMessageHandler, QtMsgType
 
@@ -166,7 +180,7 @@ def _smoke_test(app, ov):
     """DC_SMOKE_TEST=<file>: the release build checks itself, then quits.
 
     It walks the layouts that have broken before (full wall in view-only with
-    the icons on top, edit mode on and off, corner), and fails the build when
+    the icons on top, edit mode on and off with the mouse over it, corner), and fails the build when
     the app crashes, the calendar is hidden, or Qt reports a failed draw.
     """
     out = os.environ.get("DC_SMOKE_TEST")
@@ -183,7 +197,20 @@ def _smoke_test(app, ov):
             ov._apply_layout()
         return go
 
+    def mouse_over():
+        """Move the mouse over everything: an error there closed 1.6.12-15."""
+        from PyQt6.QtCore import QEvent, QPointF
+        from PyQt6.QtGui import QMouseEvent
+        none = Qt.MouseButton.NoButton
+        for y in range(4, ov.height(), 40):
+            for x in range(4, ov.width(), 40):
+                at = QPointF(x, y)
+                app.sendEvent(ov, QMouseEvent(
+                    QEvent.Type.MouseMove, at, QPointF(ov.mapToGlobal(at)),
+                    none, none, Qt.KeyboardModifier.NoModifier))
+
     plan = [(1000, layout("fullwall")), (3000, lambda: ov.set_edit_mode(True)),
+            (4000, mouse_over),
             (5000, lambda: ov.set_edit_mode(False)), (8000, layout("corner")),
             (10000, layout("fullwall"))]
 

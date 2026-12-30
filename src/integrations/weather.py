@@ -5,8 +5,8 @@ comes from Open-Meteo, which needs no API key. Everything here is best
 effort: a failed request leaves the previous data in place.
 """
 import json
-import urllib.request
-import urllib.error
+
+from net import urlopen     # checks certificates the way the computer does
 
 
 def get_location():
@@ -14,10 +14,10 @@ def get_location():
     # ipapi.co is free and needs no key. Fall back to ip-api.com.
     for url in ("https://ipapi.co/json/", "http://ip-api.com/json/"):
         try:
-            with urllib.request.urlopen(url, timeout=8) as r:
+            with urlopen(url, timeout=8) as r:
                 data = json.loads(r.read().decode("utf-8", "replace"))
-            lat = data.get("latitude") or data.get("lat")
-            lon = data.get("longitude") or data.get("lon")
+            lat = data.get("latitude", data.get("lat"))
+            lon = data.get("longitude", data.get("lon"))
             if lat is not None and lon is not None:
                 return float(lat), float(lon)
         except Exception:
@@ -46,21 +46,39 @@ def _wmo(code):
 
 
 def get_weather(lat, lon):
-    """Return a dict: temp (float), condition (str), code (int). Or None."""
+    """Return a dict: temp (float), condition (str), code (int), night
+    (bool). Or None."""
     if lat is None or lon is None:
         return None
     url = ("https://api.open-meteo.com/v1/forecast"
            "?latitude={lat}&longitude={lon}"
-           "&current=temperature_2m,weather_code"
+           "&current=temperature_2m,weather_code,is_day"
            "&timezone=auto").format(lat=lat, lon=lon)
     try:
-        with urllib.request.urlopen(url, timeout=10) as r:
+        with urlopen(url, timeout=10) as r:
             data = json.loads(r.read().decode("utf-8", "replace"))
         cur = data.get("current") or {}
         temp = cur.get("temperature_2m")
         code = cur.get("weather_code")
         if temp is None:
             return None
-        return {"temp": float(temp), "code": code, "condition": _wmo(code)}
+        return {"temp": float(temp), "code": code, "condition": _wmo(code),
+                "night": cur.get("is_day") == 0}
     except Exception:
         return None
+
+
+def fetch(lat, lon, locate=False):
+    """Return (lat, lon, weather or None). Never raises.
+
+    The computer's place is looked up when it is not known, or again with
+    locate=True. A failed look-up keeps the place already known.
+    """
+    try:
+        if locate or lat is None or lon is None:
+            new = get_location()
+            if new[0] is not None:
+                lat, lon = new
+        return lat, lon, get_weather(lat, lon)
+    except Exception:
+        return lat, lon, None

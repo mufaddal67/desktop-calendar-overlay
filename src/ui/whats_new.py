@@ -1,6 +1,14 @@
 """Short notes that the app shows once after it updates."""
 
 NOTES = {
+    "1.6.16": [
+        "Fixed: the app closed when the mouse moved over the calendar in "
+        "edit mode, and its buttons did nothing in view-only.",
+        "New bold weather icons in four styles (Settings > Clock), with a "
+        "moon on clear nights.",
+        "Weather retries by itself when there is no connection.",
+        "Close and resize handles show only in edit mode, beside the text.",
+    ],
     "1.6.6": [
         "Show calendar brings the calendar in front; one Esc sends it back "
         "behind your apps. A small hint says so.",
